@@ -13,12 +13,15 @@
   pads        controllers through SDL3 (--pad-selftest): SDL virtual DualSense, DualShock 4, Switch Pro, generic and
               Xbox 360 pads through input/gamepads.cpp's type detection, button/axis mapping and rumble; and the
               launcher without SDL3.dll beside it (falls back, still draws its pages)
+  recomp      recomplauncher.json against the code (its sm2.ini keys, flags and programs, the release script), and the
+              launcher's side: --prepare refuses copies that are not the World disc (wrong-input lines on stdout, in
+              UTF-8), cleans up a stopped run and leaves sm2.ini alone; RECOMPLAUNCHER=1 turns the update check off
   publish     tools/publish_check.py
 
 --bin is the folder with SM2Launcher.exe (default build/ci/port/loader/RelWithDebInfo); without the launcher only the
 Python halves run. Scratch files go to a temporary folder, removed afterwards unless --keep.
 """
-import argparse, hashlib, os, random, re, shutil, struct, subprocess, sys, tempfile, time
+import argparse, hashlib, json, os, random, re, shutil, struct, subprocess, sys, tempfile, time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(REPO, 'l10n', 'tools')
@@ -276,6 +279,87 @@ def test_files(tmp, exe, rng):
           '<port>' in texts.get('sm2.log', '') and '<home>' in texts.get('sm2.log', ''), ', '.join(leaks))
 
 
+# ----------------------------------------------------------------------------------------------------- recomplauncher
+def test_recomp(tmp, exe, rng):
+    """recomplauncher.json against the code, --prepare's refusals, no update check under RecompLauncher. A real setup
+    (copy, Simplified Chinese, 'Already built') needs the game, so it is not here."""
+    print('recomp')
+    man = json.loads(read(os.path.join(REPO, 'recomplauncher.json')).decode('utf-8'))
+    ini_h = read(os.path.join(REPO, 'port', 'loader', 'src', 'sm2_ini.h')).decode('utf-8')
+    launcher_src = read(os.path.join(REPO, 'port', 'loader', 'launcher', 'launcher.cpp')).decode('utf-8')
+    keys = set(man['config'][0].get('new', {}))
+    for s in man.get('settings', []):
+        keys |= set(s.get('defaults', {}))
+        for c in s.get('choices', []):
+            keys |= set(c.get('set', {}))
+    unknown = sorted(k for k in keys if f'k == "{k}"' not in ini_h)
+    check('manifest: settings are sm2.ini keys', man.get('format') == 1 and keys and not unknown,
+          ', '.join(unknown) if unknown else f'{len(keys)} keys')
+    flags = sorted({a.split('=')[0] + ('=' if '=' in a else '') for a in man['prepare']['args'] if a.startswith('--')})
+    missing = [f for f in flags if f'L"{f}"' not in launcher_src]
+    check('manifest: prepare flags exist', flags and not missing, ', '.join(missing or flags))
+    check('manifest: in every release zip', "'recomplauncher.json'" in read(os.path.join(REPO, 'tools', 'make_release.ps1')).decode('utf-8'))
+    if not exe:
+        return
+    progs = man['start']['program'] + man['prepare']['program']
+    absent = [p for p in progs if not os.path.isfile(os.path.join(os.path.dirname(exe), p))]
+    check('manifest: its programs are built', not absent, ', '.join(absent or progs))
+
+    def prepare(port, *args, lang='en'):
+        r = subprocess.run([exe, '--dir', port, '--ui-lang', lang, '--prepare', *args], capture_output=True, timeout=300)
+        try:
+            lines = r.stdout.decode('utf-8').splitlines()
+        except UnicodeDecodeError:
+            lines = ['(not UTF-8)']
+        return r.returncode, lines
+
+    port = os.path.join(tmp, 'port_recomp')
+    ini = b'game_language = en\nvolume = 0.80\n'
+    write(os.path.join(port, 'sm2.ini'), ini)
+    write(os.path.join(port, 'game.partial', 'default.xbe'), b'left by a stopped run')
+    write(os.path.join(port, 'lang', 'zh-Hans.partial', 'manifest.json'), b'{}')
+    rc, lines = prepare(port)
+    check('prepare: no copy, no game folder', rc != 0 and lines and re.match(r'progress 0 \S', lines[0])
+          and not lines[-1].startswith('wrong-input'), f'exit {rc}: ' + ' | '.join(lines[-2:]))
+    check('prepare: cleans up a stopped run', not os.path.exists(os.path.join(port, 'game.partial'))
+          and not os.path.exists(os.path.join(port, 'lang', 'zh-Hans.partial')))
+
+    disc = os.path.join(tmp, 'recomp_disc')              # an Xbox image, but not Spider-Man 2 (World)
+    write(os.path.join(disc, 'default.xbe'), rng.randbytes(50_000))
+    write(os.path.join(disc, 'media', 'a.bin'), rng.randbytes(3000))
+    iso = os.path.join(tmp, 'recomp_disc.iso')
+    r = subprocess.run([sys.executable, '-I', os.path.join(TOOLS, 'xiso_build.py'), iso, disc], capture_output=True, text=True)
+    junk = os.path.join(tmp, 'recomp_junk.iso')
+    write(junk, rng.randbytes(1 << 20))
+    cases = [('another Xbox disc', f'--game={iso}', 'en'), ('another game folder', f'--game={disc}', 'en'),
+             ('another game folder, Chinese UI', f'--game={disc}', 'zh-Hans'), ('not an Xbox image', f'--game={junk}', 'en'),
+             ('a missing file', '--game=' + os.path.join(tmp, 'nowhere.iso'), 'en')]
+    for name, arg, lang in cases:
+        if 'disc' in name and r.returncode != 0:
+            check(f'prepare: refuses {name}', False, 'xiso_build.py failed: ' + (r.stderr or r.stdout).strip()[-200:])
+            continue
+        rc, lines = prepare(port, arg, lang=lang)
+        last = lines[-1] if lines else ''
+        ok = rc != 0 and last.startswith('wrong-input game ') and len(last) > len('wrong-input game ') + 5
+        if lang == 'zh-Hans':
+            ok = ok and re.search('[一-鿿]', last) is not None
+        check(f'prepare: refuses {name}', ok, f'exit {rc}: {last}')
+    left = sorted(set(os.listdir(port)) - {'sm2.ini', 'lang'})
+    check('prepare: leaves sm2.ini alone, writes nothing on a refusal', read(os.path.join(port, 'sm2.ini')) == ini and not left,
+          ', '.join(left))
+
+    env = dict(os.environ, RECOMPLAUNCHER='1')
+    log = os.path.join(tmp, 'recomp_update.log')
+    r = subprocess.run([exe, '--dir', port, '--files-job', 'update', '-', '--setup-log', log], timeout=60, env=env)
+    text = read(log).decode('utf-8-sig').strip() if os.path.exists(log) else ''
+    check('RECOMPLAUNCHER=1: no update check', r.returncode == 0 and 'managed by RecompLauncher' in text, text)
+    dump = os.path.join(tmp, 'recomp_files.txt')
+    r = subprocess.run([exe, '--ui-lang', 'en', '--shot', os.path.join(tmp, 'recomp_files.png'), '--dir', port, '--script',
+                        f'0:page={PAGES - 1}', '--seconds', '1', '--dump-text', dump], timeout=120, env=env)
+    drawn = read(dump).decode('utf-8') if os.path.exists(dump) else ''
+    check('RECOMPLAUNCHER=1: Files page says who updates', r.returncode == 0 and 'RecompLauncher keeps this up to date' in drawn)
+
+
 # --------------------------------------------------------------------------------------------------------------- pads
 def test_pads(tmp, exe):
     print('pads')
@@ -313,7 +397,7 @@ def main():
     if not os.path.isfile(exe):
         print(f'no launcher in {a.bin}: only the Python halves run')
         exe = None
-    want = set(a.only) if a.only else {'langpatch', 'xiso', 'shots', 'files', 'pads', 'publish'}
+    want = set(a.only) if a.only else {'langpatch', 'xiso', 'shots', 'files', 'pads', 'recomp', 'publish'}
     tmp = tempfile.mkdtemp(prefix='webbug2-tests-')
     rng = random.Random(20261207)
     try:
@@ -327,6 +411,8 @@ def main():
             test_files(tmp, exe, rng)
         if 'pads' in want and exe:
             test_pads(tmp, exe)
+        if 'recomp' in want:
+            test_recomp(tmp, exe, rng)
         if 'publish' in want:
             print('publish')
             r = subprocess.run([sys.executable, '-I', os.path.join(REPO, 'tools', 'publish_check.py')],

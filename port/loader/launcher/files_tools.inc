@@ -183,6 +183,17 @@ int g_up_seen = kUpIdle;   // the state up_poll() last handled
 std::wstring g_repo = SM2_REPO_W; // --files-job update OWNER/REPO replaces it (tests)
 bool up_available() { return !g_repo.empty(); }
 
+// Started by RecompLauncher (it sets RECOMPLAUNCHER=1 for every program it starts): it installs and updates this
+// copy itself, so the launcher never checks, and the row says who keeps it up to date.
+bool up_managed()
+{
+    static const bool managed = [] {
+        wchar_t v[4] = {};
+        return GetEnvironmentVariableW(L"RECOMPLAUNCHER", v, 4) == 1 && v[0] == L'1';
+    }();
+    return managed;
+}
+
 int ver_cmp(const std::wstring &a, const std::wstring &b) // "v1.2.3" against "1.2.4": <0, 0, >0
 {
     int va[3] = {}, vb[3] = {};
@@ -259,7 +270,7 @@ void up_thread()
 
 void up_start(bool manual)
 {
-    if (!up_available() || g_up == kUpChecking) return;
+    if (!up_available() || up_managed() || g_up == kUpChecking) return;
     g_up_manual = manual;
     g_up = kUpChecking;
     g_up_seen = kUpChecking;
@@ -301,6 +312,7 @@ std::wstring cached_new_tag() // a newer version found by an earlier check
 
 std::wstring update_sub()
 {
+    if (up_managed()) return T(L"由 RecompLauncher 保持最新 · 当前 v" SM2_VERSION_W, L"RecompLauncher keeps this up to date · this is v" SM2_VERSION_W);
     if (!up_available()) return T(L"这个版本没有设定 GitHub 仓库（自行编译）", L"No GitHub repository set for this build (self-built)");
     std::wstring tag;
     {
@@ -331,6 +343,7 @@ std::wstring update_sub()
 
 void update_action()
 {
+    if (up_managed()) { toast(T(L"由 RecompLauncher 保持最新", L"RecompLauncher keeps this up to date")); return; }
     bool newer = g_up == kUpNew || (g_up == kUpIdle && !cached_new_tag().empty());
     if (newer) {
         if (!g_dry) ShellExecuteW(g_hwnd, L"open", release_page().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -557,10 +570,11 @@ int files_job_cli(const std::wstring &kind, const std::wstring &arg, const std::
         if (!ok) out = err;
     } else if (kind == L"update") {
         if (arg != L"-") g_repo = arg;
-        if (up_available()) up_thread();
+        if (up_available() && !up_managed()) up_thread();
         const wchar_t *st[] = {L"idle", L"checking", L"latest", L"new", L"no-release", L"failed"};
-        out = std::wstring(st[std::clamp((int)g_up, 0, 5)]) + L" " + g_up_tag + L" (this build v" SM2_VERSION_W L", repo " + g_repo + L")";
-        ok = g_up == kUpLatest || g_up == kUpNew || g_up == kUpNoRelease;
+        out = up_managed() ? std::wstring(L"managed by RecompLauncher (RECOMPLAUNCHER=1): not checked")
+                           : std::wstring(st[std::clamp((int)g_up, 0, 5)]) + L" " + g_up_tag + L" (this build v" SM2_VERSION_W L", repo " + g_repo + L")";
+        ok = up_managed() || g_up == kUpLatest || g_up == kUpNew || g_up == kUpNoRelease;
     }
     FILE *f = nullptr;
     if (!log.empty() && !_wfopen_s(&f, log.c_str(), L"w, ccs=UTF-8") && f) {

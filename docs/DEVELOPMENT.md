@@ -79,6 +79,7 @@ cmake --build --preset vs2022-release
 | `sm2.exe --background --fps-overlay --press-file F`：`F` 里写一行 `f12` 等于按 F12 截图，`shot:名字` 存测试截图 | 是 | 本机 |
 | `l10n/tools/langpatch.py make` 的自检：套用一次补丁，与构建结果逐字节比较 | 是 | 本机 |
 | `SM2Launcher.exe --setup-extract ISO OUT`、`--setup-patch PATCH GAME OUT`、`--setup-job iso\|folder\|lang PATH`：首次安装的各步骤，不开视窗 | 是 | 本机 |
+| `SM2Launcher.exe --prepare [--game=ISO或资料夹] [--setup-log F]`：RecompLauncher 的安装步骤（见「发布」）。`run_tests.py` 的 `recomp` 只测拒绝（合成镜像印出 `wrong-input game …`）、清理与不改 `sm2.ini` | 完整安装要，拒绝不要 | CI 与本机（拒绝）；本机（完整） |
 | `port/tools/regress.py`：14 个场景（新游戏、读档、剧情任务、暂停菜单、中文版……）后台全量回归，与基线比较画面、逻辑与记录 | 是 | 本机 |
 
 `regress.py` 的用法见文件开头。改动之后先跑一次，与改动前的基线比较；要逐帧比较时序时加 `--loader-args --no-fast-loading`。
@@ -107,3 +108,17 @@ cmake --build --preset vs2022-release
   - `WebBug2-<版本>-win32.zip`：程序、`SDL3.dll`、启动器、`patches/zh-Hans.sm2p`、`licenses/`、`README.md`、`LICENSE`；
   - 另附 `-symbols.zip`：`sm2rt.pdb` 与 `.map`，用来解读崩溃报告。
 - 本机也可以直接运行 `tools/make_release.ps1`。
+
+### RecompLauncher
+
+仓库根目录的 `recomplauncher.json`（格式见 [RecompLauncher 的 DEVELOPERS.md](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md)）由 `make_release.ps1` 放进每个发布包的 `WebBug2\`，和程序在一起。RecompLauncher 只认发布包里的这一份。
+
+- **安装步骤**：`SM2Launcher.exe --prepare --game={input:game}`（`setup_panel.inc` 的 `prepare_cli`）。不开视窗、不问问题，沿用视窗里的同一套工作：
+  1. 把镜像解出，或把解出的资料夹复制到 `game\`。`game\` 已经是 World 版时保留。
+  2. `lang\zh-Hans` 没有或比语言补丁旧时重新生成。
+  3. 都已就绪时印 `progress 1 Already built` 并以 0 结束。
+- **输出**：进度是 stdout 上的 `progress <0–1> <文字>`（UTF-8）。选错的镜像印 `wrong-input game <原因>`。失败时最后一行是原因。
+- **不需要原盘的重跑**：RecompLauncher 在每次更新后都会再跑一次，这时可能不带 `--game`（`keeps_copy`），所以安装步骤只靠 `game\` 就要能完成。
+- **设置与启动**：安装步骤不改 `sm2.ini`。第一份由 `config.new` 写入 `game_language = en`：从 RecompLauncher 来的多半是英文玩家，所以默认英文（视窗安装后则设成 `zh-Hans`）。中文版照样在安装时生成好，在 RecompLauncher 的游戏页改语言即可。之后 RecompLauncher 只改 `settings` 列出的键。Play 直接启动 `sm2.exe`。
+- **更新检查**：RecompLauncher 启动程序时会设 `RECOMPLAUNCHER=1`。这时启动器的更新检查一律不跑（`files_tools.inc` 的 `up_managed`），「检查更新」那一行改为显示由 RecompLauncher 保持最新。
+- **改设置键时**：新增或改名 `sm2.ini` 的键（`src/sm2_ini.h`）时，`recomplauncher.json` 的 `settings` 要一起改。`settings` 里的值要照 `sm2ini::write` 写出的格式，例如 `scale = 3.000`。

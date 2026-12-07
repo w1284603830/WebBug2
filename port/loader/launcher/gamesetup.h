@@ -294,6 +294,62 @@ inline bool xiso_extract(const Xiso &x, const std::wstring &out, Progress &pr, s
     return true;
 }
 
+// ---------------------------------------------------------------- an extracted copy (a folder with default.xbe)
+struct FolderFile {
+    std::wstring path;   // relative, '\' separated
+    uint64_t size = 0;
+};
+
+// The files and folders under root (relative paths, folders before what they hold). Links are left out: a disc
+// has none. False when a folder can't be read or it goes deeper than a disc can.
+inline bool folder_list(const std::wstring &root, const std::wstring &rel, std::vector<FolderFile> &files,
+                        std::vector<std::wstring> &dirs, uint64_t &bytes, int depth = 0)
+{
+    if (depth > 32) return false;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(((rel.empty() ? root : root + L"\\" + rel) + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    bool ok = true;
+    do {
+        std::wstring name = fd.cFileName, path = rel.empty() ? name : rel + L"\\" + name;
+        if (name == L"." || name == L".." || (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            dirs.push_back(path);
+            ok = folder_list(root, path, files, dirs, bytes, depth + 1);
+        } else {
+            uint64_t size = ((uint64_t)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+            files.push_back({path, size});
+            bytes += size;
+        }
+    } while (ok && FindNextFileW(h, &fd));
+    FindClose(h);
+    return ok;
+}
+
+// Copy every file folder_list found under src into out (created). pr.total should be their bytes.
+inline bool folder_copy(const std::wstring &src, const std::vector<FolderFile> &files, const std::vector<std::wstring> &dirs,
+                        const std::wstring &out, Progress &pr, std::wstring &err)
+{
+    if (!make_dirs(out)) { err = T(L"无法建立资料夹 ", L"Can't create the folder ") + out; return false; }
+    for (const std::wstring &d : dirs)
+        if (!make_dirs(out + L"\\" + d)) { err = T(L"无法建立资料夹 ", L"Can't create the folder ") + out + L"\\" + d; return false; }
+    std::vector<unsigned char> buf(4 << 20);
+    for (const FolderFile &e : files) {
+        File in(src + L"\\" + e.path), o(out + L"\\" + e.path, true);
+        if (!in.ok()) { err = T(L"无法读取 ", L"Can't read ") + src + L"\\" + e.path; return false; }
+        if (!o.ok()) { err = T(L"无法写入 ", L"Can't write ") + out + L"\\" + e.path; return false; }
+        for (uint64_t off = 0; off < e.size;) {
+            if (pr.cancel) { err = T(L"已取消", L"Cancelled"); return false; }
+            uint32_t n = (uint32_t)std::min<uint64_t>(buf.size(), e.size - off);
+            if (!in.read_at(off, buf.data(), n)) { err = T(L"无法读取 ", L"Can't read ") + src + L"\\" + e.path; return false; }
+            if (!o.write(buf.data(), n)) { err = T(L"写入失败（磁盘空间不足？）", L"Write failed (disk full?)"); return false; }
+            off += n;
+            pr.done += n;
+        }
+    }
+    return true;
+}
+
 // ---------------------------------------------------------------- language patch (l10n/tools/langpatch.py)
 struct LpOp {
     uint8_t kind = 0;      // 0 COPY (source offset), 1 DATA (offset into the patch)

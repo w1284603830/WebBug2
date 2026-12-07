@@ -753,6 +753,7 @@ void backup_saves();          // files_tools.inc
 void restore_saves();
 std::wstring backups_sub();
 bool up_available();
+bool up_managed();
 void update_action();
 std::wstring update_sub();
 void make_report();
@@ -993,16 +994,19 @@ std::vector<Row> make_rows(int page)
         rs.act = []() { restore_saves(); };
         v.push_back(rs);
         Row u;
-        u.id = 58; u.kind = kAction; u.label = T(L"检查更新", L"Check for updates"); u.sub = update_sub(); u.ready = up_available();
-        if (!u.ready) u.chip = T(L"未设定", L"Not set");
-        u.hint = up_available() ? T(L"向 GitHub 读取最新发布的版本号。有新版本时按下打开下载页；不会自动下载或安装。", L"Reads the latest release number from GitHub. When there is a newer one, press to open the download page; nothing is downloaded or installed automatically.")
-                                : T(L"自行编译的版本没有更新来源：CMake 设 SM2_UPDATE_REPO=owner/repo 后开放。", L"Self-built copies have no update source: set SM2_UPDATE_REPO=owner/repo in CMake to enable it.");
+        u.id = 58; u.kind = kAction; u.label = T(L"检查更新", L"Check for updates"); u.sub = update_sub(); u.ready = up_available() && !up_managed();
+        if (up_managed()) u.chip = L"RecompLauncher";
+        else if (!u.ready) u.chip = T(L"未设定", L"Not set");
+        u.hint = up_managed() ? T(L"这份 WebBug2 由 RecompLauncher 安装，也由它更新，所以启动器不再自己检查。", L"RecompLauncher installed this copy of WebBug2 and updates it, so the launcher doesn't check by itself.")
+                 : up_available() ? T(L"向 GitHub 读取最新发布的版本号。有新版本时按下打开下载页；不会自动下载或安装。", L"Reads the latest release number from GitHub. When there is a newer one, press to open the download page; nothing is downloaded or installed automatically.")
+                                  : T(L"自行编译的版本没有更新来源：CMake 设 SM2_UPDATE_REPO=owner/repo 后开放。", L"Self-built copies have no update source: set SM2_UPDATE_REPO=owner/repo in CMake to enable it.");
         u.act = []() { update_action(); };
         v.push_back(u);
         toggle(59, T(L"自动检查更新", L"Check for updates automatically"), T(L"每天最多一次，只读取最新版本号", L"At most once a day, reads only the latest version number"),
                T(L"打开后，启动器每天最多向 GitHub 查询一次最新版本号（不传送任何个人资料），有新版本时提示。", L"On: the launcher asks GitHub for the latest version number at most once a day (no personal data is sent) and tells you about a new one."), &g_set.update_check,
-               up_available());
-        if (!up_available()) v.back().chip = T(L"未设定", L"Not set");
+               up_available() && !up_managed());
+        if (up_managed()) v.back().chip = L"RecompLauncher";
+        else if (!up_available()) v.back().chip = T(L"未设定", L"Not set");
         Row rp;
         rp.id = 60; rp.kind = kAction; rp.label = T(L"生成问题报告", L"Make a problem report"); rp.sub = T(L"打包记录、设置与系统信息，回报问题用", L"Packs logs, settings and system info for a bug report");
         rp.hint = T(L"在 reports 文件夹生成压缩包（sm2.log、sm2.ini、崩溃转储与系统信息；路径会隐去），并打开 GitHub 问题页。上传前可以先打开检查。", L"Zips sm2.log, sm2.ini, crash dumps and system info into the reports folder (paths hidden) and opens the GitHub issue page. You can check the zip before uploading.");
@@ -2567,6 +2571,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     int argc = 0;
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     std::wstring shot, film, script, dump_text, dir_opt, setup_cmd, setup_log, setup_job, setup_job_arg, files_job, files_job_arg, pad_test;
+    std::wstring prepare_game; // --prepare --game=PATH: RecompLauncher's setup step (setup_panel.inc prepare_cli)
+    bool prepare = false;
     std::vector<std::wstring> setup_args;
     float seconds = 2.5f, scale = 1.0f;
     int every = 2;
@@ -2592,6 +2598,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
         else if (a == L"--setup-job" && i + 2 < argc) { setup_job = argv[i + 1]; setup_job_arg = argv[i + 2]; i += 2; }
         else if (a == L"--files-job" && i + 2 < argc) { files_job = argv[i + 1]; files_job_arg = argv[i + 2]; i += 2; }
         else if (a == L"--pad-selftest") pad_test = val();
+        else if (a == L"--prepare") prepare = true;
+        else if (a.rfind(L"--game=", 0) == 0) prepare_game = a.substr(7);
+        else if (a == L"--game") prepare_game = val();
     }
     LocalFree(argv);
     g_ui_en = ui_language_is_english(ui_lang.empty() ? "auto" : ui_lang.c_str());
@@ -2609,7 +2618,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     bool offline_mode = !shot.empty() || !film.empty();
 
     HANDLE once = nullptr;
-    if (!offline_mode) {
+    if (!offline_mode && !prepare) {
         once = CreateMutexW(nullptr, TRUE, L"SM2PC.Launcher");
         if (GetLastError() == ERROR_ALREADY_EXISTS) {
             HWND other = FindWindowW(L"SM2Launcher", nullptr);
@@ -2630,6 +2639,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     load_settings();
     if (light >= 0) g_set.light = light != 0;
     g_ui_en = ui_language_is_english(ui_lang.empty() ? g_set.ui_language.c_str() : ui_lang.c_str());
+    if (prepare) return prepare_cli(prepare_game, setup_log);
     check_files();
     if (!setup_job.empty()) return setup_job_cli(setup_job, setup_job_arg, setup_log);
     if (!files_job.empty()) return files_job_cli(files_job, files_job_arg, setup_log);

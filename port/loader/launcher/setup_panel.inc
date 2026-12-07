@@ -15,6 +15,7 @@ std::mutex g_sj_mx;
 std::wstring g_sj_stage, g_sj_err;   // guarded by g_sj_mx
 std::wstring g_sj_game;              // a chosen folder to remember as game_path ("" = game\ beside the program)
 bool g_sj_set_game = false, g_sj_lang_done = false;
+std::atomic<bool> g_sj_in_lang{false}; // the job has reached lang\zh-Hans (--prepare's progress)
 double g_sj_end = 0;
 
 struct LangState {
@@ -81,6 +82,7 @@ bool sj_install_lang(const std::wstring &game_dir)
     if (!recycle(part) || !recycle(old)) { sj_fail(T(L"无法清理上次未完成的 lang\\zh-Hans", L"Can't clean up the unfinished lang\\zh-Hans from last time")); return false; }
     g_sjp.done = 0;
     g_sjp.total = p.work();
+    g_sj_in_lang = true;
     sj_stage(T(L"正在生成简体中文版（校验原档、写入补丁）…", L"Building the Simplified Chinese version (checking originals, writing the patch)…"));
     if (!setup::lp_apply(p, game_dir, part, g_sjp, err)) {
         recycle(part);
@@ -99,32 +101,44 @@ bool sj_install_lang(const std::wstring &game_dir)
 
 bool world_xbe(const std::wstring &dir) { return setup::file_sha256(dir + L"\\default.xbe") == setup::kWorldXbeSha256; }
 
-void sj_run_iso(std::wstring iso)
+// Why the player's disc image is not Spider-Man 2 (World), or "" (x is then open)
+std::wstring iso_problem(const std::wstring &iso, setup::Xiso &x)
 {
-    sj_stage(T(L"正在读取光盘镜像…", L"Reading the disc image…"));
-    setup::Xiso x;
     std::wstring err;
-    if (!setup::xiso_open(iso, x, err)) { sj_fail(err); return; }
+    if (!setup::xiso_open(iso, x, err)) return err;
     const setup::XEntry *xbe = x.find(L"default.xbe");
-    if (!xbe) { sj_fail(T(L"镜像里没有 default.xbe", L"No default.xbe in the image")); return; }
-    if (setup::xiso_sha256(x, *xbe) != setup::kWorldXbeSha256) {
-        sj_fail(T(L"这不是 Spider-Man 2（World）的光盘：需要 World 版（区域代码 7，带英文语音）", L"This is not the Spider-Man 2 (World) disc: the World version is needed (region code 7, English voices)"));
-        return;
-    }
-    std::wstring game = g_dir + L"\\game", part = game + L".partial";
+    if (!xbe) return T(L"镜像里没有 default.xbe", L"No default.xbe in the image");
+    if (setup::xiso_sha256(x, *xbe) != setup::kWorldXbeSha256)
+        return T(L"这不是 Spider-Man 2（World）的光盘：需要 World 版（区域代码 7，带英文语音）", L"This is not the Spider-Man 2 (World) disc: the World version is needed (region code 7, English voices)");
+    return L"";
+}
+
+// Why the player's folder does not hold Spider-Man 2 (World), or ""
+std::wstring folder_problem(const std::wstring &dir)
+{
+    if (!setup::exists(dir + L"\\default.xbe")) return T(L"这个资料夹里没有 default.xbe", L"No default.xbe in this folder");
+    if (!world_xbe(dir)) return T(L"这个 default.xbe 不是 Spider-Man 2（World）", L"This default.xbe is not Spider-Man 2 (World)");
+    return L"";
+}
+
+// game\ beside the program: kept when it already holds the World build, else fill(part, err) writes bytes into
+// game.partial, which becomes game\ once its default.xbe checks out. Then lang\zh-Hans.
+template <class F> void sj_make_game(uint64_t bytes, const wchar_t *stage, F fill)
+{
+    std::wstring game = g_dir + L"\\game", part = game + L".partial", err;
     if (setup::exists(game)) {
         if (!world_xbe(game)) { sj_fail(T(L"已有一个 game 资料夹，里面不是 World 版：请先把它改名或移走", L"There is already a game folder that is not the World version: rename or move it first")); return; }
     } else {
         ULARGE_INTEGER free = {};
-        if (GetDiskFreeSpaceExW(g_dir.c_str(), &free, nullptr, nullptr) && free.QuadPart < x.bytes + (400ull << 20)) {
-            sj_fail(T(L"磁盘空间不足：需要约 ", L"Not enough disk space: needs about ") + std::to_wstring((x.bytes + (400ull << 20)) >> 20) + L" MB");
+        if (GetDiskFreeSpaceExW(g_dir.c_str(), &free, nullptr, nullptr) && free.QuadPart < bytes + (400ull << 20)) {
+            sj_fail(T(L"磁盘空间不足：需要约 ", L"Not enough disk space: needs about ") + std::to_wstring((bytes + (400ull << 20)) >> 20) + L" MB");
             return;
         }
         if (!recycle(part)) { sj_fail(T(L"无法清理上次未完成的 game.partial", L"Can't clean up the unfinished game.partial from last time")); return; }
         g_sjp.done = 0;
-        g_sjp.total = x.bytes;
-        sj_stage(T(L"正在解出游戏文件…", L"Extracting the game files…"));
-        if (!setup::xiso_extract(x, part, g_sjp, err)) {
+        g_sjp.total = bytes;
+        sj_stage(stage);
+        if (!fill(part, err)) {
             recycle(part);
             sj_fail(err);
             return;
@@ -138,11 +152,36 @@ void sj_run_iso(std::wstring iso)
     g_sj = kSetupOk;
 }
 
+void sj_run_iso(std::wstring iso)
+{
+    sj_stage(T(L"正在读取光盘镜像…", L"Reading the disc image…"));
+    setup::Xiso x;
+    std::wstring err = iso_problem(iso, x);
+    if (!err.empty()) { sj_fail(err); return; }
+    sj_make_game(x.bytes, T(L"正在解出游戏文件…", L"Extracting the game files…"),
+                 [&](const std::wstring &part, std::wstring &e) { return setup::xiso_extract(x, part, g_sjp, e); });
+}
+
+// An extracted folder copied to game\ like a disc image (--prepare: the game then plays without the player's copy;
+// the window's 选择资料夹 uses the folder where it is instead, sj_run_folder)
+void sj_run_copy(std::wstring dir)
+{
+    sj_stage(T(L"正在校验 default.xbe…", L"Checking default.xbe…"));
+    std::wstring err = folder_problem(dir);
+    if (!err.empty()) { sj_fail(err); return; }
+    std::vector<setup::FolderFile> files;
+    std::vector<std::wstring> dirs;
+    uint64_t bytes = 0;
+    if (!setup::folder_list(dir, L"", files, dirs, bytes)) { sj_fail(T(L"无法读取这个资料夹 ", L"Can't read the folder ") + dir); return; }
+    sj_make_game(bytes, T(L"正在复制游戏文件…", L"Copying the game files…"),
+                 [&](const std::wstring &part, std::wstring &e) { return setup::folder_copy(dir, files, dirs, part, g_sjp, e); });
+}
+
 void sj_run_folder(std::wstring dir)
 {
     sj_stage(T(L"正在校验 default.xbe…", L"Checking default.xbe…"));
-    if (!setup::exists(dir + L"\\default.xbe")) { sj_fail(T(L"这个资料夹里没有 default.xbe", L"No default.xbe in this folder")); return; }
-    if (!world_xbe(dir)) { sj_fail(T(L"这个 default.xbe 不是 Spider-Man 2（World）", L"This default.xbe is not Spider-Man 2 (World)")); return; }
+    std::wstring err = folder_problem(dir);
+    if (!err.empty()) { sj_fail(err); return; }
     g_sj_game = dir;
     g_sj_set_game = true;
     if (setup::exists(patch_file()) && !sj_install_lang(dir)) return;
@@ -166,6 +205,7 @@ template <class F> void sj_start(F fn, std::wstring arg)
     g_sjp.total = 0;
     g_sjp.cancel = false;
     g_sj_set_game = g_sj_lang_done = false;
+    g_sj_in_lang = false;
     g_sj = kSetupRunning;
     std::thread(fn, arg).detach();
 }
@@ -417,4 +457,119 @@ int setup_job_cli(const std::wstring &kind, const std::wstring &arg, const std::
     }
     CoUninitialize();
     return ok ? 0 : 1;
+}
+
+// ---------------------------------------------------------------- RecompLauncher's setup step
+// --prepare [--game=PATH] [--setup-log FILE]: recomplauncher.json's prepare. No window and no questions: the player's
+// disc image or extracted folder is copied to game\ (kept when game\ already holds the World build, so the run after an
+// update needs no copy), then lang\zh-Hans is built when it is missing or older than the language patch. Prints
+// "progress <0-1> <text>" lines on stdout (UTF-8), "wrong-input game <why>" for a copy that is not Spider-Man 2
+// (World), and the reason last when it fails. sm2.ini is left alone. Exit code 0 = ready to play.
+HANDLE g_rl_out = nullptr;
+FILE *g_rl_log = nullptr;
+
+void rl_say(const std::wstring &line)
+{
+    if (!g_rl_out) { // RecompLauncher's pipe; started by hand from a console, that console
+        g_rl_out = GetStdHandle(STD_OUTPUT_HANDLE);
+        if ((!g_rl_out || g_rl_out == INVALID_HANDLE_VALUE) && AttachConsole(ATTACH_PARENT_PROCESS))
+            g_rl_out = CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (!g_rl_out) g_rl_out = INVALID_HANDLE_VALUE;
+    }
+    DWORD put = 0;
+    if (g_rl_out != INVALID_HANDLE_VALUE) {
+        if (GetFileType(g_rl_out) == FILE_TYPE_CHAR) {
+            std::wstring l = line + L"\r\n";
+            WriteConsoleW(g_rl_out, l.c_str(), (DWORD)l.size(), &put, nullptr);
+        } else {
+            std::string u = setup::to_utf8(line) + "\n";
+            WriteFile(g_rl_out, u.data(), (DWORD)u.size(), &put, nullptr);
+        }
+    }
+    if (g_rl_log) {
+        fwprintf(g_rl_log, L"%s\n", line.c_str());
+        fflush(g_rl_log);
+    }
+}
+
+void rl_progress(double f, const std::wstring &text) // "progress 0.42 text"; 0 and 1 as they are ("progress 1 Already built")
+{
+    wchar_t n[16];
+    swprintf_s(n, L"%g", std::round(std::clamp(f, 0.0, 1.0) * 1000) / 1000);
+    rl_say(L"progress " + std::wstring(n) + L" " + text);
+}
+
+int prepare_run(const std::wstring &copy)
+{
+    rl_progress(0, T(L"正在检查游戏文件…", L"Checking the game files…"));
+    // a run that was stopped (Cancel ends the whole process) leaves these behind
+    std::wstring game = g_dir + L"\\game";
+    for (const std::wstring &d : {game + L".partial", lang_dir() + L".partial", lang_dir() + L".old"})
+        if (!recycle(d)) { rl_say(T(L"无法清理上次未完成的 ", L"Can't clean up the unfinished ") + d); return 1; }
+    bool have = world_xbe(game), folder = !copy.empty() && setup::is_dir(copy);
+    if (!copy.empty() && setup::exists(copy)) { // the window checks every pick too, even when game\ is kept
+        setup::Xiso x;
+        std::wstring why = folder ? folder_problem(copy) : iso_problem(copy, x);
+        if (!why.empty()) { rl_say(L"wrong-input game " + why); return 1; }
+    } else if (!have) {
+        if (!copy.empty()) rl_say(L"wrong-input game " + std::wstring(T(L"找不到这个文件：", L"Can't find it: ")) + copy);
+        else rl_say(T(L"game 资料夹里没有游戏文件：请重新选择你的 Spider-Man 2（World）光盘镜像或游戏资料夹。", L"There are no game files in the game folder: choose your Spider-Man 2 (World) disc image or game folder again."));
+        return 1;
+    }
+    lang_refresh();
+    if (have && (!g_ls.patch || lang_current())) {
+        rl_progress(1, L"Already built");
+        return 0;
+    }
+
+    const double share = have ? 0.0 : 0.8; // the part of the bar copying the game files takes
+    g_sj = kSetupRunning;
+    g_sj_set_game = g_sj_lang_done = false;
+    g_sj_in_lang = false;
+    std::thread job([&] {
+        if (have) sj_run_lang(game);
+        else if (folder) sj_run_copy(copy);
+        else sj_run_iso(copy);
+    });
+    std::wstring said;
+    double said_f = -1;
+    ULONGLONG said_t = 0;
+    while (WaitForSingleObject((HANDLE)job.native_handle(), 500) == WAIT_TIMEOUT) {
+        std::wstring stage;
+        {
+            std::lock_guard<std::mutex> l(g_sj_mx);
+            stage = g_sj_stage;
+        }
+        uint64_t done = g_sjp.done, total = g_sjp.total;
+        double part = total ? (double)done / (double)total : 0.0, f = g_sj_in_lang ? share + (1 - share) * part : share * part;
+        ULONGLONG now = GetTickCount64();
+        if (!stage.empty() && (stage != said || f - said_f >= 0.01 || now - said_t >= 15000)) {
+            rl_progress(std::min(f, 0.99), total ? stage + L"  " + mb(done) + L" / " + mb(total) : stage);
+            said = stage;
+            said_f = f;
+            said_t = now;
+        }
+    }
+    job.join();
+    if (g_sj != kSetupOk) {
+        std::wstring err;
+        {
+            std::lock_guard<std::mutex> l(g_sj_mx);
+            err = g_sj_err;
+        }
+        rl_say(T(L"没有完成：", L"Not finished: ") + err);
+        return 1;
+    }
+    rl_progress(1, g_sj_lang_done ? T(L"简体中文版已就绪", L"Simplified Chinese ready") : T(L"游戏文件已就绪", L"Game files ready"));
+    return 0;
+}
+
+int prepare_cli(const std::wstring &copy, const std::wstring &log)
+{
+    if (!log.empty()) _wfopen_s(&g_rl_log, log.c_str(), L"w, ccs=UTF-8");
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    int rc = prepare_run(copy);
+    CoUninitialize();
+    if (g_rl_log) fclose(g_rl_log);
+    return rc;
 }

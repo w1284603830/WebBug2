@@ -42,7 +42,7 @@ Machine-specific notes (paths, deployment, progress log) go in `CLAUDE.local.md`
 | `src/sm2_menu.cpp`, `menu/`, `sm2_pages.cpp`, `sm2_batch3.cpp` | redrawn pause menu, native pages (shop, results, save/load, tutorial cards, loading screen) |
 | `src/sm2_prompts*.cpp`, `sm2_uimouse*.cpp`, `sm2_gametext.cpp`, `sm2_subtitles.cpp` | button prompt pictures, mouse on the game's own pages, game text, subtitles |
 | `src/sm2_testlog.cpp`, `sm2_gamedo.cpp`, `sm2_uimouse_test.cpp` | logging and script hooks for background tests |
-| `launcher/` | `SM2Launcher.exe` (Direct2D): settings, first-run setup (`gamesetup.h`, `setup_panel.inc`), `--shot` / `--film` offline screenshots; every text is `T(L"中文", L"English")` (`ui_lang.h`, `launcher_language`, `--ui-lang`; `--dump-text` lists what was drawn) |
+| `launcher/` | `SM2Launcher.exe` (Direct2D): settings, first-run setup (`gamesetup.h`, `setup_panel.inc`; `--prepare` is the same setup without a window for RecompLauncher, see `recomplauncher.json` and docs/DEVELOPMENT.md), `--shot` / `--film` offline screenshots; every text is `T(L"中文", L"English")` (`ui_lang.h`, `launcher_language`, `--ui-lang`; `--dump-text` lists what was drawn) |
 
 Tools: `port/tools/regress.py` (full background regression; `--loader-args` adds loader options per scene, e.g.
 `--no-fast-loading` for frame-comparable timing), `port/tools/sm2script.py`, `port/tools/xbe/` (XBE scans, function
