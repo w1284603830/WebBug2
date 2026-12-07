@@ -34,7 +34,7 @@ Machine-specific notes (paths, deployment, progress log) go in `CLAUDE.local.md`
 | `src/main.cpp`, `settings.cpp`, `sm2_ini.h` | start-up, command line, `sm2.ini` (keys shared by loader, launcher and in-game menu) |
 | `src/kernel/` | HLE kernel (`k_extra.cpp`: KeTickCount clock, system memory, `NtUserIoApcDispatcher`) |
 | `src/d3d/` | D3D8 → D3D9: `sm2_d3d.cpp` binding table; `device.cpp` present and pacing (front buffer copy `g_frontbuffer` for the game's motion blur; gamma, seam fix, FXAA/SMAA, SM3 `post_pass`, depth of field `dof_apply`); `draw.cpp` drawing (16:9 2D squeeze `squeeze_2d`, DOF trigger `dof_check_2d`); `nv2a_*` shader translation |
-| `src/audio/`, `src/input/` | DSound mixer; XInput / PlayStation pads, keyboard and mouse |
+| `src/audio/`, `src/input/` | DSound mixer; XInput (Xbox pads), `gamepads.cpp` (other pads through SDL3 on one thread; `ps_pad.cpp` HID fallback without SDL3.dll), keyboard and mouse |
 | `src/timing.cpp` | 733.33 MHz clock (QPC, XMV, the raw rdtsc at `0x34EC6C`) |
 | `src/sm2_patches.cpp` | game patches: 60 fps (`0x4BF938`), 16:9 video mode (`0x28E0D3`), fast loading (streaming thread `0x38DF79`), motion blur switch (flag 86, `sm2_effects_frame`), and installs the modules below |
 | `src/sm2_camera.cpp`, `sm2_mousecam.cpp`, `sm2_webaim.cpp`, `sm2_crosshair.cpp` | camera framing, mouse camera, web aiming, crosshair |

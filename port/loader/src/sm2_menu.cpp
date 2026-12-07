@@ -21,7 +21,7 @@
 #include "d3d/device.h"
 #include "d3d/draw.h"
 #include "d3d/host.h"
-#include "input/ps_pad.h"
+#include "input/gamepads.h"
 #include "menu/menu_canvas.h"
 #include "menu/menu_pages.h"
 #include "settings.h"
@@ -241,7 +241,8 @@ struct Pad {
     WORD buttons = 0, ps_buttons = 0;
     SHORT lx = 0, ly = 0;
     bool ps_stick = false;
-    int xinput = 0, ps = 0, ps_kind = 0; // connected controllers
+    int xinput = 0, ps = 0, ps_kind = 0; // connected controllers (xinput also counts the other Xbox-layout ones)
+    int other = 0, other_kind = 0;       // non-XInput, non-PlayStation controllers (SDL3: Nintendo, generic)
 };
 Pad read_pads()
 {
@@ -263,9 +264,20 @@ Pad read_pads()
         if (std::abs(s.Gamepad.sThumbLX) > std::abs(p.lx)) p.lx = s.Gamepad.sThumbLX;
         if (std::abs(s.Gamepad.sThumbLY) > std::abs(p.ly)) p.ly = s.Gamepad.sThumbLY;
     }
-    pspad::State ps[4];
-    int n = pspad::poll(ps, 4);
+    gamepads::State ps[4];
+    int n = gamepads::poll(ps, 4);
     for (int i = 0; i < n; i++) {
+        if (!gamepads::playstation(ps[i].kind)) { // Xbox prompts
+            p.xinput++;
+            p.other++;
+            p.other_kind = ps[i].kind;
+            p.buttons |= ps[i].buttons;
+            if (ps[i].lt > 30) p.buttons |= sm2pad::phys_bit(sm2pad::pLT);
+            if (ps[i].rt > 30) p.buttons |= sm2pad::phys_bit(sm2pad::pRT);
+            if (std::abs(ps[i].lx) > std::abs(p.lx)) p.lx = ps[i].lx;
+            if (std::abs(ps[i].ly) > std::abs(p.ly)) p.ly = ps[i].ly;
+            continue;
+        }
         p.ps++;
         p.ps_kind = ps[i].kind;
         p.ps_buttons |= ps[i].buttons;
@@ -286,6 +298,7 @@ void stop_rumble()
         XINPUT_VIBRATION v = {};
         g_xset(i, &v);
     }
+    gamepads::rumble(0, 0);
 }
 
 bool focused() { return host3d::mouse_foreground(); }
@@ -454,10 +467,15 @@ std::wstring pads_text(int &light)
 {
     Pad p = read_pads();
     light = p.xinput || p.ps ? 1 : 2;
-    if (p.xinput) return T(L"Xbox \x624B\x67C4 \x00B7 \x5DF2\x8FDE\x63A5", L"Xbox controller connected"); // Xbox 手柄 · 已连接
+    if (p.xinput > p.other) return T(L"Xbox \x624B\x67C4 \x00B7 \x5DF2\x8FDE\x63A5", L"Xbox controller connected"); // Xbox 手柄 · 已连接
     if (p.ps) {
-        std::wstring n = p.ps_kind == 4 ? L"PS4" : L"PS5";
+        std::wstring n = p.ps_kind == gamepads::kPS4 ? L"PS4" : p.ps_kind == gamepads::kPS3 ? L"PS3" : L"PS5";
         return n + T(L" \x624B\x67C4 \x00B7 \x5DF2\x8FDE\x63A5", L" controller connected");
+    }
+    if (p.other) {
+        if (p.other_kind == gamepads::kNintendo)
+            return T(L"Switch \x624B\x67C4 \x00B7 \x5DF2\x8FDE\x63A5", L"Switch controller connected");
+        return T(L"\x624B\x67C4 \x00B7 \x5DF2\x8FDE\x63A5", L"Controller connected"); // 手柄 · 已连接
     }
     return T(L"\x672A\x8FDE\x63A5", L"none connected"); // 未连接
 }

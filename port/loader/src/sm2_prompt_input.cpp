@@ -23,7 +23,7 @@ struct Pad {
     unsigned down = 0;
     Stick left, right;
 };
-Pad pads[2][4]; // game input polling thread
+Pad pads[2][8]; // game input polling thread: [PlayStation][slot]; Xbox slots 4-7 = other non-XInput pads
 }
 
 Mode last_device() { return last.load(std::memory_order_relaxed); }
@@ -45,7 +45,7 @@ void mouse_motion(long dx, long dy)
 void controller(Mode source, unsigned slot, uint16_t buttons, unsigned lt, unsigned rt,
                 int lx, int ly, int rx, int ry)
 {
-    if (slot>=4) return;
+    if (slot>=8) return;
     Pad &p=pads[source==Mode::PlayStation][slot];
     unsigned down=buttons & 0xf3ff;
     if (lt>(p.down & 0x400 ? 24u : 40u)) down|=0x400;

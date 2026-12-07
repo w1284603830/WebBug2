@@ -93,6 +93,7 @@ add_library(sm2rt SHARED
   src/audio/output.cpp
   src/input/xinput.cpp
   src/input/ps_pad.cpp
+  src/input/gamepads.cpp
 )
 add_dependencies(sm2rt sm2_prompt_art)
 target_include_directories(sm2rt PRIVATE src "${prompt_output}")
@@ -118,7 +119,7 @@ target_link_options(sm2 PRIVATE
   /NODEFAULTLIB /ENTRY:StubEntry /SUBSYSTEM:WINDOWS /MANIFEST:NO /INCREMENTAL:NO)
 
 # SM2Launcher.exe: settings (sm2.ini) and starting the game. Direct2D / DirectWrite, no other runtime.
-add_executable(SM2Launcher WIN32 launcher/launcher.cpp launcher/launcher.rc src/input/ps_pad.cpp)
+add_executable(SM2Launcher WIN32 launcher/launcher.cpp launcher/launcher.rc src/input/ps_pad.cpp src/input/gamepads.cpp)
 target_compile_definitions(SM2Launcher PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE WIN32_LEAN_AND_MEAN
   SM2_VERSION_W=L"${PROJECT_VERSION}")
 target_compile_options(SM2Launcher PRIVATE /W3 /utf-8 /EHsc)
@@ -136,3 +137,32 @@ if(SM2_UPDATE_REPO)
   target_compile_definitions(SM2Launcher PRIVATE SM2_REPO_W=L"${SM2_UPDATE_REPO}")
 endif()
 target_link_options(SM2Launcher PRIVATE /INCREMENTAL:NO /OPT:REF)
+
+# SDL3 (zlib licence, licenses/SDL3-zlib.txt): controllers other than Xbox ones (PlayStation, Nintendo, generic),
+# hot-plug and rumble (input/gamepads.cpp). The official prebuilt VC package is downloaded at configure time, pinned
+# by its hash. SDL3.dll goes beside sm2rt.dll and is delay-loaded: without it the port still starts, and PlayStation
+# controllers go through input/ps_pad.cpp as before.
+option(SM2_SDL3 "Use SDL3 for non-Xbox controllers (downloads the SDL3 VC package)" ON)
+if(SM2_SDL3)
+  include(FetchContent)
+  set(SM2_SDL3_VERSION 3.4.20)
+  FetchContent_Declare(sdl3_vc
+    URL "https://github.com/libsdl-org/SDL/releases/download/release-${SM2_SDL3_VERSION}/SDL3-devel-${SM2_SDL3_VERSION}-VC.zip"
+    URL_HASH SHA256=1ec3009655ee37b1f73e52b3b120acc5afd8abaf9532f3303b1bf1dfe91b5969
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR no-build) # a prebuilt package: populate only
+  FetchContent_MakeAvailable(sdl3_vc)
+  set(sdl3_root "${sdl3_vc_SOURCE_DIR}")
+  if(NOT EXISTS "${sdl3_root}/lib/x86/SDL3.dll" OR NOT EXISTS "${sdl3_root}/include/SDL3/SDL.h")
+    message(FATAL_ERROR "SDL3 package incomplete in ${sdl3_root}")
+  endif()
+  foreach(t sm2rt SM2Launcher)
+    target_include_directories(${t} PRIVATE "${sdl3_root}/include")
+    target_link_libraries(${t} PRIVATE "${sdl3_root}/lib/x86/SDL3.lib" delayimp)
+    target_link_options(${t} PRIVATE /DELAYLOAD:SDL3.dll)
+    target_compile_definitions(${t} PRIVATE SM2_HAVE_SDL3=1)
+  endforeach()
+  add_custom_command(TARGET sm2rt POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${sdl3_root}/lib/x86/SDL3.dll" "$<TARGET_FILE_DIR:sm2rt>"
+    VERBATIM)
+endif()

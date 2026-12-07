@@ -9,6 +9,9 @@
               extracted by xiso_extract.py and by the launcher, byte for byte
   shots       the launcher's offline screenshots (--shot) of every page and of the setup panel
   files       the 文件 page's tools (--files-job): save backup and restore, the issue report with its paths hidden
+  pads        controllers through SDL3 (--pad-selftest): SDL virtual DualSense, DualShock 4, Switch Pro, generic and
+              Xbox 360 pads through input/gamepads.cpp's type detection, button/axis mapping and rumble; and the
+              launcher without SDL3.dll beside it (falls back, still draws its pages)
   publish     tools/publish_check.py
 
 --bin is the folder with SM2Launcher.exe (default build/ci/port/loader/RelWithDebInfo); without the launcher only the
@@ -254,6 +257,33 @@ def test_files(tmp, exe, rng):
           '<port>' in texts.get('sm2.log', '') and '<home>' in texts.get('sm2.log', ''), ', '.join(leaks))
 
 
+# --------------------------------------------------------------------------------------------------------------- pads
+def test_pads(tmp, exe):
+    print('pads')
+    log = os.path.join(tmp, 'pads.log')
+    sdl = os.path.join(os.path.dirname(exe), 'SDL3.dll')
+    if not check('SDL3.dll beside the launcher', os.path.isfile(sdl), sdl):
+        return
+    r = subprocess.run([exe, '--pad-selftest', log], timeout=120)
+    lines = read(log).decode('utf-8', 'replace').splitlines() if os.path.isfile(log) else []
+    fails = [l for l in lines if not l.startswith('ok')]
+    check('virtual controllers', r.returncode == 0 and len(lines) >= 14 and not fails,
+          f'exit {r.returncode}, {len(lines)} checks' + ('; ' + '; '.join(fails) if fails else ''))
+    # without SDL3.dll: the self-test says so, the launcher still runs (PlayStation pads over HID)
+    alone = os.path.join(tmp, 'no_sdl')
+    os.makedirs(alone, exist_ok=True)
+    shutil.copy2(exe, alone)
+    exe2 = os.path.join(alone, os.path.basename(exe))
+    r = subprocess.run([exe2, '--pad-selftest', log], timeout=120)
+    text = read(log).decode('utf-8', 'replace') if os.path.isfile(log) else ''
+    check('self-test without SDL3.dll fails cleanly', r.returncode == 1 and 'SDL3.dll' in text, text.strip())
+    png = os.path.join(tmp, 'shot_no_sdl.png')
+    port = os.path.join(tmp, 'port_no_sdl')
+    os.makedirs(port, exist_ok=True)
+    r = subprocess.run([exe2, '--shot', png, '--dir', port, '--script', '0:page=2', '--seconds', '1'], timeout=120)
+    check('launcher runs without SDL3.dll', r.returncode == 0 and os.path.isfile(png), f'exit {r.returncode}')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--bin', default=os.path.join(REPO, 'build', 'ci', 'port', 'loader', 'RelWithDebInfo'))
@@ -264,7 +294,7 @@ def main():
     if not os.path.isfile(exe):
         print(f'no launcher in {a.bin}: only the Python halves run')
         exe = None
-    want = set(a.only) if a.only else {'langpatch', 'xiso', 'shots', 'files', 'publish'}
+    want = set(a.only) if a.only else {'langpatch', 'xiso', 'shots', 'files', 'pads', 'publish'}
     tmp = tempfile.mkdtemp(prefix='webbug2-tests-')
     rng = random.Random(20261207)
     try:
@@ -276,6 +306,8 @@ def main():
             test_shots(tmp, exe)
         if 'files' in want and exe:
             test_files(tmp, exe, rng)
+        if 'pads' in want and exe:
+            test_pads(tmp, exe)
         if 'publish' in want:
             print('publish')
             r = subprocess.run([sys.executable, '-I', os.path.join(REPO, 'tools', 'publish_check.py')],

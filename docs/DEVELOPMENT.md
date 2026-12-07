@@ -30,7 +30,7 @@ tools/publish_check.py  公开前检查（CI、pre-commit）
 3. 游戏自己的逻辑与渲染照原样执行：
    - D3D8 调用转成 Direct3D 9，NV2A 着色器即时翻译成 D3D9 着色器（`src/d3d/nv2a_*`）；
    - 声音由软件混音、经 XAudio2 输出；
-   - 手柄与键鼠转成 Xbox 手柄状态。
+   - 手柄与键鼠转成 Xbox 手柄状态：Xbox 手柄走 XInput；其他手柄走 SDL3（`src/input/gamepads.cpp`，全部 SDL 调用在一个背景线程，按位置对应成 XInput 按键；Xbox 类型的交给 XInput，不会读两次）。没有 `SDL3.dll` 时退回 `ps_pad.cpp` 的 PS4／PS5 HID 读取。
 4. 本作专用的补丁在 `src/sm2_*.cpp`：
    - 60 帧：游戏自己的 `0x4BF938`；
    - 16:9 视频模式与 HUD；
@@ -51,11 +51,12 @@ cmake --build --preset vs2022-release
 - 只能 32 位（Win32）。
 - 构建目录要是纯英文路径。
 - 需要 Python 和 Pillow：按键提示图集在构建时由 `port/loader/art/pack_prompts.py` 生成。
+- SDL3：配置时 CMake 的 FetchContent 下载官方 `SDL3-devel-3.4.20-VC.zip`（固定 SHA-256），`SDL3.dll` 复制到程序旁边，`sm2rt.dll` 与启动器都延迟载入它。`-DSM2_SDL3=OFF` 不下载、不用 SDL。
 - 要求 0 错误、0 警告：CI 的 `ci` preset 打开 `/WX`。
 - 版本号在 `port/loader/CMakeLists.txt` 的 `project(VERSION)`（例如 `0.4`、`0.4.1`），与中文版版本一致；`launcher.rc` 的文件版本要一起改。发布的 tag 必须是 `v` 加同一个版本号，CI 会核对。
 - `-DSM2_UPDATE_REPO=owner/repo`：启动器检查更新与问题回报用的 GitHub 仓库，默认 `w1284603830/WebBug2`。CI 自动填入正在编译的仓库（fork 会填 fork 自己）；设成空字符串时这两行显示「未设定」并停用。
 
-运行：把 `sm2.exe`、`sm2rt.dll`、`SM2Launcher.exe` 放进一个文件夹，第一次用启动器的向导准备游戏文件。开发时常用一个 `run\` 目录：放程序，`game\` 指向解出的游戏文件。
+运行：把 `sm2.exe`、`sm2rt.dll`、`SDL3.dll`、`SM2Launcher.exe` 放进一个文件夹，第一次用启动器的向导准备游戏文件。开发时常用一个 `run\` 目录：放程序，`game\` 指向解出的游戏文件。
 
 ## 设置与启动
 
@@ -70,7 +71,8 @@ cmake --build --preset vs2022-release
 
 | 测试 | 需要游戏文件 | 在哪跑 |
 |---|---|---|
-| `tests/run_tests.py`：语言补丁往返（合成数据）、XDVDFS 打包与解出（合成小镜像，Python 与启动器各解一次）、启动器 7 个页面离线截图、「文件」页的存档备份与还原和问题报告（路径是否隐去）、`publish_check` | 否 | CI 与本机 |
+| `tests/run_tests.py`：语言补丁往返（合成数据）、XDVDFS 打包与解出（合成小镜像，Python 与启动器各解一次）、启动器 7 个页面离线截图、「文件」页的存档备份与还原和问题报告（路径是否隐去）、手柄（SDL 虚拟的 DualSense、DualShock 4、Switch Pro、通用手柄与 Xbox 360 经过 `gamepads.cpp` 的类型判断、按键与摇杆对应和震动；没有 `SDL3.dll` 时的退回）、`publish_check` | 否 | CI 与本机 |
+| `SM2Launcher.exe --pad-selftest LOG`：上面的手柄自检，单独运行 | 否 | CI 与本机 |
 | `SM2Launcher.exe --files-job backup\|restore\|report\|update ARG`：「文件」页的功能，不开视窗；`update owner/repo` 会连 GitHub，不在 CI 里跑 | 否 | 本机 |
 | `sm2.exe --background --fps-overlay --press-file F`：`F` 里写一行 `f12` 等于按 F12 截图，`shot:名字` 存测试截图 | 是 | 本机 |
 | `l10n/tools/langpatch.py make` 的自检：套用一次补丁，与构建结果逐字节比较 | 是 | 本机 |
@@ -100,6 +102,6 @@ cmake --build --preset vs2022-release
 
 - 每次 push 与 PR：GitHub Actions（`.github/workflows/build.yml`）跑 `publish_check`、用 `ci` preset 编译、跑 `tests/run_tests.py`、打包成 artifact。
 - 打 tag `vX.Y.Z` 后，同一个流程再把包发布到 Releases。打包用 `tools/make_release.ps1`：
-  - `WebBug2-<版本>-win32.zip`：程序、启动器、`patches/zh-Hans.sm2p`、`licenses/`、`README.md`、`LICENSE`；
+  - `WebBug2-<版本>-win32.zip`：程序、`SDL3.dll`、启动器、`patches/zh-Hans.sm2p`、`licenses/`、`README.md`、`LICENSE`；
   - 另附 `-symbols.zip`：`sm2rt.pdb` 与 `.map`，用来解读崩溃报告。
 - 本机也可以直接运行 `tools/make_release.ps1`。

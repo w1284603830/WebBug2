@@ -12,7 +12,7 @@
 //
 // Settings whose game side is not written yet are shown but disabled ("开发中"); flip the kReady* flags below when the
 // loader supports them.
-#include "../src/input/ps_pad.h"
+#include "../src/input/gamepads.h"
 #include "../src/sm2_keys.h"
 #include "../src/sm2_padmap.h"
 #include "../src/sm2_ini.h"
@@ -831,8 +831,12 @@ std::vector<Row> make_rows(int page)
         toggle(45, L"游戏界面鼠标", L"", L"用鼠标操作游戏原有菜单，在起名画面可直接打字。", &g_set.ui_mouse);
         Row pm;
         pm.id = 15; pm.kind = kAction; pm.label = L"手柄按键设置";
-        pm.sub = g_pads ? L"已连接：" + pads_text() + L" · 改每个动作用哪个键" : std::wstring(L"Xbox / PS4 / PS5 手柄（USB 或蓝牙），插上就能用");
-        pm.hint = L"Xbox 与 PS 手柄共用一套设置，默认与 Xbox 原版相同。PS 手柄的 × ○ □ △ 对应 A B X Y，L1 / R1 对应白键 / 黑键，Options＝START，Share 或触控板＝BACK；震动两种手柄都有。";
+        const bool sdl = !strncmp(gamepads::backend(), "SDL", 3);
+        pm.sub = g_pads ? L"已连接：" + pads_text() + L" · 改每个动作用哪个键"
+                        : std::wstring(sdl ? L"Xbox、PlayStation、Switch Pro 等手柄（USB 或蓝牙），插上就能用"
+                                           : L"Xbox / PS4 / PS5 手柄（USB 或蓝牙），插上就能用");
+        pm.hint = L"所有手柄共用一套设置，默认与 Xbox 原版相同，按位置对应：下方的键＝A（PS 的 ×、Switch 的 B），右＝B，左＝X，上＝Y；"
+                  L"L1 / R1 对应白键 / 黑键，Options / ＋＝START，Share / Create / －或触控板＝BACK。都会震动。";
         pm.act = []() { padp_open(); };
         v.push_back(pm);
         Row k;
@@ -1187,7 +1191,7 @@ typedef DWORD(WINAPI *PFN_XGet)(DWORD, XState *);
 PFN_XGet g_xget;
 
 uint16_t g_phys;          // every controller's buttons (XInput layout) + 0x0400 / 0x0800 = LT / RT pulled
-int g_npad_x, g_npad_ps, g_npad_ps4, g_npad_ps5;
+int g_npad_x, g_npad_ps, g_npad_ps3, g_npad_ps4, g_npad_ps5, g_npad_sw, g_npad_other;
 
 std::wstring pads_text()
 {
@@ -1201,6 +1205,9 @@ std::wstring pads_text()
     add(g_npad_x, L"Xbox");
     add(g_npad_ps5, L"PS5");
     add(g_npad_ps4, L"PS4");
+    add(g_npad_ps3, L"PS3");
+    add(g_npad_sw, L"Switch");
+    add(g_npad_other, L"其他手柄");
     return t;
 }
 
@@ -1233,10 +1240,16 @@ WORD read_pads()
         rt = std::max(rt, s.rt);
         stick(s.lx, s.ly);
     }
-    pspad::State ps[4];
-    int nps = pspad::poll(ps, 4), n4 = 0, n5 = 0;
+    gamepads::State ps[4];
+    int nps = gamepads::poll(ps, 4), n3 = 0, n4 = 0, n5 = 0, nsw = 0, nother = 0;
     for (int i = 0; i < nps; i++) {
-        (ps[i].kind == 5 ? n5 : n4)++;
+        switch (ps[i].kind) {
+        case gamepads::kPS3: n3++; break;
+        case gamepads::kPS4: n4++; break;
+        case gamepads::kPS5: n5++; break;
+        case gamepads::kNintendo: nsw++; break;
+        default: nother++; break;
+        }
         phys |= ps[i].buttons;
         lt = std::max(lt, ps[i].lt);
         rt = std::max(rt, ps[i].rt);
@@ -1247,8 +1260,11 @@ WORD read_pads()
     g_phys = phys;
     g_npad_x = nx;
     g_npad_ps = nps;
+    g_npad_ps3 = n3;
     g_npad_ps4 = n4;
     g_npad_ps5 = n5;
+    g_npad_sw = nsw;
+    g_npad_other = nother;
     g_pads = nx + nps;
     WORD b = phys & 0xF3FF;
     if (ly > 16000) b |= 0x0001;
@@ -2493,7 +2509,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     // options (tests): --shot FILE.png | --film DIR, --script "...", --seconds S, --scale K, --every N, --light, --dir PORTDIR
     int argc = 0;
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    std::wstring shot, film, script, dir_opt, setup_cmd, setup_log, setup_job, setup_job_arg, files_job, files_job_arg;
+    std::wstring shot, film, script, dir_opt, setup_cmd, setup_log, setup_job, setup_job_arg, files_job, files_job_arg, pad_test;
     std::vector<std::wstring> setup_args;
     float seconds = 2.5f, scale = 1.0f;
     int every = 2;
@@ -2515,9 +2531,20 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
         else if (a == L"--setup-log") setup_log = val();
         else if (a == L"--setup-job" && i + 2 < argc) { setup_job = argv[i + 1]; setup_job_arg = argv[i + 2]; i += 2; }
         else if (a == L"--files-job" && i + 2 < argc) { files_job = argv[i + 1]; files_job_arg = argv[i + 2]; i += 2; }
+        else if (a == L"--pad-selftest") pad_test = val();
     }
     LocalFree(argv);
     if (!setup_cmd.empty()) return setup_cli(setup_cmd, setup_args, setup_log);
+    if (!pad_test.empty()) { // --pad-selftest LOG: SDL virtual controllers through gamepads.cpp (tests/run_tests.py)
+        std::string rep;
+        bool ok = gamepads::selftest(rep);
+        FILE *pf = nullptr;
+        if (!_wfopen_s(&pf, pad_test.c_str(), L"wb") && pf) {
+            fwrite(rep.data(), 1, rep.size(), pf);
+            fclose(pf);
+        }
+        return ok ? 0 : 1;
+    }
     bool offline_mode = !shot.empty() || !film.empty();
 
     HANDLE once = nullptr;
@@ -2544,7 +2571,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     check_files();
     if (!setup_job.empty()) return setup_job_cli(setup_job, setup_job_arg, setup_log);
     if (!files_job.empty()) return files_job_cli(files_job, files_job_arg, setup_log);
-    pspad::start(); // PlayStation controllers (HID), found within ~2 s
+    gamepads::start(); // controllers other than Xbox: SDL3, or PlayStation ones over HID
     read_monitor(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY));
 
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -2670,5 +2697,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     release(g_d2d);
     if (g_game) CloseHandle(g_game);
     if (once) CloseHandle(once);
+    gamepads::shutdown();
     return 0;
 }

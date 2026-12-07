@@ -262,6 +262,8 @@ void rumble(uint8_t strong, uint8_t weak)
     if (g_want.exchange(want) != want) SetEvent(g_wake);
 }
 
+void motors_off() { stop_at_exit(); }
+
 int kind_of(unsigned vid, unsigned pid)
 {
     if (vid != 0x054C) return 0;

@@ -25,7 +25,7 @@ GENERIC = [
     (re.compile(r'/home/[a-z_][\w.-]*/|/Users/(?!Shared/)[\w.-]+/'), 'a home folder path'),
     (re.compile(r'[\w.+-]+@(?!example\.|users\.noreply\.github\.com|anthropic\.com)[\w-]+\.[\w.-]+'), 'an e-mail address'),
 ]
-EMAIL_OK = re.compile(r'noreply@|git@github\.com|@v\d|@\d')   # attribution lines, ssh remotes, action@v4, pkg@1.2
+EMAIL_OK = re.compile(r'noreply@|git@github\.com|@v\d|@\d|^slouken@libsdl\.org$')   # attribution lines, ssh remotes, action@v4, pkg@1.2, SDL's licence
 
 
 def files(staged):

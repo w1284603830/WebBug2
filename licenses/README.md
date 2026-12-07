@@ -7,6 +7,7 @@
 | The language patch (`patches/zh-Hans.sm2p`) | release zip, `l10n/patches/` | CC BY-NC-SA 4.0 for the translation it carries; the Chinese glyph images in it are rendered from Noto Sans SC (OFL 1.1, below). It holds no game data: only new bytes and "copy from the original file" ranges. |
 | Noto Sans SC | rendered into the language patch's font atlas (not shipped as a font) | SIL Open Font License 1.1 ([OFL-1.1.txt](OFL-1.1.txt)). Copyright 2014-2021 Adobe (Source Han Sans / Noto Sans CJK). |
 | MoonStarsKai | rendered into `port/loader/art/splash_hans.jpg` (not shipped as a font) | SIL Open Font License 1.1 ([OFL-1.1.txt](OFL-1.1.txt)) |
+| SDL 3.4.20, by Sam Lantinga and contributors | `SDL3.dll` in the release (downloaded by CMake while building, not in the repository) | zlib ([SDL3-zlib.txt](SDL3-zlib.txt)) |
 | Button prompt pictures | `port/loader/art/prompts/` | Generated for this project with Google Gemini; distributed with the port under GPL-2.0 |
 | sm2port, by SickSartori (the port we referenced most) | ideas and methods; any part adapted from it keeps its notice | MIT ([sm2port-MIT.txt](sm2port-MIT.txt)) |
 

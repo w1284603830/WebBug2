@@ -5,7 +5,7 @@
 #include "d3d/dispatch.h"
 #include "d3d/draw.h"
 #include "d3d/host.h"
-#include "input/ps_pad.h"
+#include "input/gamepads.h"
 #include "settings.h"
 #include "sm2_menu.h"
 #include "sm2_uimouse.h"
@@ -151,10 +151,10 @@ void load_xinput()
         g_pc_get = (PFN_GetState)GetProcAddress(m, "XInputGetState");
         g_pc_set = (PFN_SetState)GetProcAddress(m, "XInputSetState");
     }
-    logf("[input] PC XInput %s; keyboard and mouse bindings active when focused (mouse look %s); PlayStation controllers over HID%s",
+    logf("[input] PC XInput %s; keyboard and mouse bindings active when focused (mouse look %s)%s",
          g_pc_get ? "loaded" : "not available", g_cfg.mouse_look ? "on" : "off",
          pad_map().is_default() ? "" : "; controller buttons remapped (padmap_)");
-    pspad::start([](const char *t) { logf("%s", t); });
+    gamepads::start([](const char *t) { logf("%s", t); });
 }
 
 struct Press {
@@ -560,17 +560,24 @@ void read_pad(uint32_t port, XGamepad &g)
         merge_stick(lx, ly, p.sThumbLX, p.sThumbLY);
         merge_stick(rx, ry, p.sThumbRX, p.sThumbRY);
     }
-    pspad::State ps[4];
-    int nps = pspad::poll(ps, 4);
-    if (track) for (int i=nps;i<4;++i) sm2prompt::controller(sm2prompt::Mode::PlayStation,i,0,0,0,0,0,0,0);
+    // other controllers (SDL3 or PlayStation over HID): PlayStation ones show PlayStation prompts in slots 0-3,
+    // the rest (Nintendo, generic) Xbox prompts in slots 4-7, after XInput's four
+    gamepads::State ps[4];
+    int nps = gamepads::poll(ps, 4), n_ps = 0, n_other = 0;
     for (int i = 0; i < nps; i++) {
         const auto &p=ps[i];
-        if (track) sm2prompt::controller(sm2prompt::Mode::PlayStation,i,p.buttons,p.lt,p.rt,p.lx,p.ly,p.rx,p.ry);
+        const bool play = gamepads::playstation(p.kind);
+        if (track) sm2prompt::controller(play ? sm2prompt::Mode::PlayStation : sm2prompt::Mode::Xbox,
+                                         play ? n_ps++ : 4 + n_other++, p.buttons, p.lt, p.rt, p.lx, p.ly, p.rx, p.ry);
         phys |= ps[i].buttons;
         lt = max8(lt, ps[i].lt);
         rt = max8(rt, ps[i].rt);
         merge_stick(lx, ly, ps[i].lx, ps[i].ly);
         merge_stick(rx, ry, ps[i].rx, ps[i].ry);
+    }
+    if (track) {
+        for (int i = n_ps; i < 4; ++i) sm2prompt::controller(sm2prompt::Mode::PlayStation, i, 0, 0, 0, 0, 0, 0, 0);
+        for (int i = n_other; i < 4; ++i) sm2prompt::controller(sm2prompt::Mode::Xbox, 4 + i, 0, 0, 0, 0, 0, 0, 0);
     }
     if (lt > 30) phys |= 0x0400;
     if (rt > 30) phys |= 0x0800;
@@ -680,7 +687,7 @@ uint32_t __stdcall XInputSetState(Device *h, uint8_t *pFeedback)
     if (!h || h->magic != DEV_MAGIC) return ERROR_DEVICE_NOT_CONNECTED;
     PcVibration v = {*(uint16_t *)(pFeedback + 68), *(uint16_t *)(pFeedback + 70)};
     for (DWORD i = 0; g_pc_set && h->port == 0 && i < 4; i++) g_pc_set(i, &v);
-    if (h->port == 0) pspad::rumble((uint8_t)(v.wLeftMotorSpeed >> 8), (uint8_t)(v.wRightMotorSpeed >> 8));
+    if (h->port == 0) gamepads::rumble((uint8_t)(v.wLeftMotorSpeed >> 8), (uint8_t)(v.wRightMotorSpeed >> 8));
     *(uint32_t *)pFeedback = ERROR_SUCCESS;
     if (HANDLE ev = *(HANDLE *)(pFeedback + 4)) SetEvent(ev);
     return ERROR_IO_PENDING;

@@ -31,6 +31,8 @@ int kind_of(unsigned vid, unsigned pid);
 // Both motors of every connected controller (XInput's left = strong / low frequency, right = weak / high frequency),
 // 0..255. Sent on a background thread and only when the value changes; motors are stopped when the process exits.
 void rumble(uint8_t strong, uint8_t weak);
+// Motors off now, on the calling thread (before the process ends; also tried at exit).
+void motors_off();
 // One output report for the self-test and the sender: kind 4/5, bt as above; out_len = the device's output report
 // length (the buffer is padded to it). Returns the bytes to write.
 int rumble_report(int kind, bool bt, uint8_t strong, uint8_t weak, uint8_t *out, int out_len);

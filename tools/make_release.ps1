@@ -1,5 +1,6 @@
 # Packs a build into dist\WebBug2-<version>-win32.zip (one folder, WebBug2\) and dist\WebBug2-<version>-symbols.zip.
 #   WebBug2\SM2Launcher.exe, sm2.exe, sm2rt.dll       the launcher finds or sets up the game on first start
+#   WebBug2\SDL3.dll                                   controllers other than Xbox ones (zlib, licenses\SDL3-zlib.txt)
 #   WebBug2\patches\<language>.sm2p                   language patches (new bytes only, applied by the launcher)
 #   WebBug2\README.md, LICENSE, licenses\
 # The symbols zip holds the .pdb and .map files of the same build, to read crash reports.
@@ -28,7 +29,7 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) "$name-$PID"
 $app = Join-Path $stage 'WebBug2'
 $sym = Join-Path $stage 'symbols'
 New-Item -ItemType Directory -Force $app, $sym, (Join-Path $app 'patches'), (Join-Path $app 'licenses') | Out-Null
-foreach ($f in 'SM2Launcher.exe', 'sm2.exe', 'sm2rt.dll') { Copy-Item (Join-Path $Bin $f) $app }
+foreach ($f in 'SM2Launcher.exe', 'sm2.exe', 'sm2rt.dll', 'SDL3.dll') { Copy-Item (Join-Path $Bin $f) $app -ErrorAction Stop }
 Copy-Item (Join-Path $root 'l10n\patches\*.sm2p') (Join-Path $app 'patches')
 Copy-Item (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE') $app
 Copy-Item (Join-Path $root 'licenses\*') (Join-Path $app 'licenses')

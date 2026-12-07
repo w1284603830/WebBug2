@@ -14,6 +14,7 @@
 #include "sm2_uimouse.h"
 #include "sm2_uimouse_test.h"
 #include "audio/output.h"
+#include "input/gamepads.h"
 #include "sm2_ini.h"
 #include "kernel/ktable.h"
 #include "d3d/compiler.h"
@@ -888,6 +889,7 @@ extern "C" __declspec(dllexport) int __cdecl BlackMain(void *reserve, unsigned r
             CloseHandle(pi.hProcess);
         }
     }
+    gamepads::shutdown(); // rumble off: TerminateProcess runs no exit handlers
     // The caller's code has been replaced by the XBE, and game threads may hold locks: terminate here.
     TerminateProcess(GetCurrentProcess(), (UINT)code);
     for (;;) Sleep(INFINITE);
