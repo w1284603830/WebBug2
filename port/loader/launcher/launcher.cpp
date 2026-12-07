@@ -48,7 +48,7 @@
 #include <vector>
 
 #ifndef SM2_VERSION_W
-#define SM2_VERSION_W L"0.4.2"
+#define SM2_VERSION_W L"0.4.3"
 #endif
 
 namespace {
