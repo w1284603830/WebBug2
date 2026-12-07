@@ -1,5 +1,7 @@
 <p align="center"><img src="docs/images/header.png" alt="WebBug2" width="100%"></p>
 
+<p align="center"><a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a></p>
+
 # WebBug2 —— 《蜘蛛侠 2》（Xbox）PC 原生移植与简体中文版
 
 **简体中文** · [English](#english)
