@@ -2,6 +2,7 @@
 #   WebBug2\SM2Launcher.exe, sm2.exe, sm2rt.dll       the launcher finds or sets up the game on first start
 #   WebBug2\SDL3.dll                                   controllers other than Xbox ones (zlib, licenses\SDL3-zlib.txt)
 #   WebBug2\patches\<language>.sm2p                   language patches (new bytes only, applied by the launcher)
+#   WebBug2\recomplauncher.json                        how RecompLauncher sets the game up and starts it
 #   WebBug2\README.md, LICENSE, licenses\
 # The symbols zip holds the .pdb and .map files of the same build, to read crash reports.
 # Nothing from the game is packed. Build first: cmake --build --preset ci-release
@@ -31,7 +32,7 @@ $sym = Join-Path $stage 'symbols'
 New-Item -ItemType Directory -Force $app, $sym, (Join-Path $app 'patches'), (Join-Path $app 'licenses') | Out-Null
 foreach ($f in 'SM2Launcher.exe', 'sm2.exe', 'sm2rt.dll', 'SDL3.dll') { Copy-Item (Join-Path $Bin $f) $app -ErrorAction Stop }
 Copy-Item (Join-Path $root 'l10n\patches\*.sm2p') (Join-Path $app 'patches')
-Copy-Item (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE') $app
+Copy-Item (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE'), (Join-Path $root 'recomplauncher.json') $app
 Copy-Item (Join-Path $root 'licenses\*') (Join-Path $app 'licenses')
 foreach ($f in 'sm2rt.pdb', 'sm2rt.map', 'sm2.pdb', 'SM2Launcher.pdb') {
     $p = Join-Path $Bin $f
