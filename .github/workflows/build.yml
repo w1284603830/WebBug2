@@ -1,0 +1,77 @@
+# Build and test on every push and pull request; a tag vX.Y.Z also publishes a release with the zips.
+# Needs no game files: tests/run_tests.py uses synthetic data.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python packages
+        run: python -m pip install --disable-pip-version-check Pillow numpy
+
+      - name: Publish check
+        run: python tools/publish_check.py
+
+      - name: Configure
+        run: cmake --preset ci -DSM2_UPDATE_REPO=${{ github.repository }}
+
+      - name: Build
+        run: cmake --build --preset ci-release
+
+      - name: Tests
+        run: python tests/run_tests.py
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $cmake = Get-Content port/loader/CMakeLists.txt -Raw
+          if ($cmake -notmatch 'project\(\S+ VERSION (\d+\.\d+(?:\.\d+)?)') { throw 'no project VERSION' }
+          $v = $Matches[1]
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") {
+            throw "tag $env:GITHUB_REF_NAME does not match project VERSION $v (port/loader/CMakeLists.txt)"
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Package
+        shell: pwsh
+        run: ./tools/make_release.ps1 -Version ${{ steps.version.outputs.version }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WebBug2-${{ steps.version.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "WebBug2 $GITHUB_REF_NAME" --generate-notes

@@ -1,0 +1,57 @@
+# Never commit the game, its assets, anything made from them, or Microsoft XDK code. Players supply their own disc.
+/game/
+/run/
+*.xbe
+*.iso
+*.xiso
+*.pak
+*.i64
+*.idb
+*.bin.bak
+# Work folders: extracted game text, rebuilt language files, test output
+/l10n/work/
+/l10n/paths.local.json
+/l10n/patch/out/
+
+# Build output (CMake presets put it under build/), release zips
+/build/
+/dist/
+/out/
+
+# Third-party tooling is cloned/built locally, not vendored
+/port/tools/extract-xiso/
+/port/tools/XbSymbolDatabase/
+/port/tools/ghidra-xbe/
+/port/tools/bin/
+
+# Ghidra projects hold the analysed game binary
+ghidra/
+*.gzf
+*.rep/
+
+# Derived from the game binary: decompiler output and string dumps stay local
+work/
+/port/notes/ghidra-strings.txt
+
+# Run artifacts: the port writes these next to sm2.exe
+hdd/
+savedata/
+cache/
+perf/
+*.raw
+sm2.log
+sm2.ini
+*.dmp
+*.lnk
+
+# Local notes for coding agents (machine paths, private workflow) and publish_check's local word list
+CLAUDE.local.md
+/tools/publish_check.local.txt
+
+# Editors, caches
+.vs/
+.vscode/
+__pycache__/
+*.pyc
+._*
+.DS_Store

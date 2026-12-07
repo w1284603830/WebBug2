@@ -1,0 +1,15 @@
+# Text is stored with LF; Windows-only scripts are checked out with CRLF.
+* text=auto
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sln text eol=crlf
+*.vcxproj text eol=crlf
+
+# Binary
+*.png binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.sm2p binary
+*.dds binary
+*.zip binary

@@ -1,0 +1,6 @@
+# The localization pipeline (l10n/tools) and the development tools (port/tools). Python 3.10 or newer.
+Pillow>=10.0      # font atlas, credits card, prompt atlas (port/loader/art/pack_prompts.py, run by the CMake build)
+numpy>=1.24       # font atlas
+# optional:
+# capstone>=5.0         port/tools/xbe (disassembly helpers, function tables)
+# faster-whisper>=1.0   only to transcribe the game's English voice again (not part of the build)

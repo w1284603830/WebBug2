@@ -1,0 +1,32 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "vs2022",
+      "displayName": "Win32, Visual Studio 2022",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "Win32",
+      "binaryDir": "${sourceDir}/build/vs2022"
+    },
+    {
+      "name": "vs2026",
+      "displayName": "Win32, Visual Studio 2026",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "Win32",
+      "binaryDir": "${sourceDir}/build/vs2026"
+    },
+    {
+      "name": "ci",
+      "displayName": "Win32, Visual Studio 2022, warnings are errors",
+      "inherits": "vs2022",
+      "binaryDir": "${sourceDir}/build/ci",
+      "cacheVariables": { "SM2_WERROR": "ON" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "vs2022-release", "configurePreset": "vs2022", "configuration": "RelWithDebInfo" },
+    { "name": "vs2022-debug", "configurePreset": "vs2022", "configuration": "Debug" },
+    { "name": "vs2026-release", "configurePreset": "vs2026", "configuration": "RelWithDebInfo" },
+    { "name": "ci-release", "configurePreset": "ci", "configuration": "RelWithDebInfo" }
+  ]
+}

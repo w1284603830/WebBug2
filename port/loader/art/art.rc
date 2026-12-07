@@ -1,0 +1,3 @@
+#include "art_ids.h"
+
+ART_SPLASH_HANS RCDATA "splash_hans.jpg"

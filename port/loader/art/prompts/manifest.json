@@ -1,0 +1,1037 @@
+{
+  "version": 1,
+  "cell_height": 128,
+  "band": [
+    8,
+    119
+  ],
+  "style": "dir2",
+  "icons": {
+    "kbm/key_A": {
+      "file": "kbm/key_A.png",
+      "w": 128,
+      "h": 128,
+      "label": "A"
+    },
+    "kbm/key_B": {
+      "file": "kbm/key_B.png",
+      "w": 128,
+      "h": 128,
+      "label": "B"
+    },
+    "kbm/key_C": {
+      "file": "kbm/key_C.png",
+      "w": 128,
+      "h": 128,
+      "label": "C"
+    },
+    "kbm/key_D": {
+      "file": "kbm/key_D.png",
+      "w": 128,
+      "h": 128,
+      "label": "D"
+    },
+    "kbm/key_E": {
+      "file": "kbm/key_E.png",
+      "w": 128,
+      "h": 128,
+      "label": "E"
+    },
+    "kbm/key_F": {
+      "file": "kbm/key_F.png",
+      "w": 128,
+      "h": 128,
+      "label": "F"
+    },
+    "kbm/key_G": {
+      "file": "kbm/key_G.png",
+      "w": 128,
+      "h": 128,
+      "label": "G"
+    },
+    "kbm/key_H": {
+      "file": "kbm/key_H.png",
+      "w": 128,
+      "h": 128,
+      "label": "H"
+    },
+    "kbm/key_I": {
+      "file": "kbm/key_I.png",
+      "w": 128,
+      "h": 128,
+      "label": "I"
+    },
+    "kbm/key_J": {
+      "file": "kbm/key_J.png",
+      "w": 128,
+      "h": 128,
+      "label": "J"
+    },
+    "kbm/key_K": {
+      "file": "kbm/key_K.png",
+      "w": 128,
+      "h": 128,
+      "label": "K"
+    },
+    "kbm/key_L": {
+      "file": "kbm/key_L.png",
+      "w": 128,
+      "h": 128,
+      "label": "L"
+    },
+    "kbm/key_M": {
+      "file": "kbm/key_M.png",
+      "w": 128,
+      "h": 128,
+      "label": "M"
+    },
+    "kbm/key_N": {
+      "file": "kbm/key_N.png",
+      "w": 128,
+      "h": 128,
+      "label": "N"
+    },
+    "kbm/key_O": {
+      "file": "kbm/key_O.png",
+      "w": 128,
+      "h": 128,
+      "label": "O"
+    },
+    "kbm/key_P": {
+      "file": "kbm/key_P.png",
+      "w": 128,
+      "h": 128,
+      "label": "P"
+    },
+    "kbm/key_Q": {
+      "file": "kbm/key_Q.png",
+      "w": 128,
+      "h": 128,
+      "label": "Q"
+    },
+    "kbm/key_R": {
+      "file": "kbm/key_R.png",
+      "w": 128,
+      "h": 128,
+      "label": "R"
+    },
+    "kbm/key_S": {
+      "file": "kbm/key_S.png",
+      "w": 128,
+      "h": 128,
+      "label": "S"
+    },
+    "kbm/key_T": {
+      "file": "kbm/key_T.png",
+      "w": 128,
+      "h": 128,
+      "label": "T"
+    },
+    "kbm/key_U": {
+      "file": "kbm/key_U.png",
+      "w": 128,
+      "h": 128,
+      "label": "U"
+    },
+    "kbm/key_V": {
+      "file": "kbm/key_V.png",
+      "w": 128,
+      "h": 128,
+      "label": "V"
+    },
+    "kbm/key_W": {
+      "file": "kbm/key_W.png",
+      "w": 128,
+      "h": 128,
+      "label": "W"
+    },
+    "kbm/key_X": {
+      "file": "kbm/key_X.png",
+      "w": 128,
+      "h": 128,
+      "label": "X"
+    },
+    "kbm/key_Y": {
+      "file": "kbm/key_Y.png",
+      "w": 128,
+      "h": 128,
+      "label": "Y"
+    },
+    "kbm/key_Z": {
+      "file": "kbm/key_Z.png",
+      "w": 128,
+      "h": 128,
+      "label": "Z"
+    },
+    "kbm/key_0": {
+      "file": "kbm/key_0.png",
+      "w": 128,
+      "h": 128,
+      "label": "0"
+    },
+    "kbm/key_1": {
+      "file": "kbm/key_1.png",
+      "w": 128,
+      "h": 128,
+      "label": "1"
+    },
+    "kbm/key_2": {
+      "file": "kbm/key_2.png",
+      "w": 128,
+      "h": 128,
+      "label": "2"
+    },
+    "kbm/key_3": {
+      "file": "kbm/key_3.png",
+      "w": 128,
+      "h": 128,
+      "label": "3"
+    },
+    "kbm/key_4": {
+      "file": "kbm/key_4.png",
+      "w": 128,
+      "h": 128,
+      "label": "4"
+    },
+    "kbm/key_5": {
+      "file": "kbm/key_5.png",
+      "w": 128,
+      "h": 128,
+      "label": "5"
+    },
+    "kbm/key_6": {
+      "file": "kbm/key_6.png",
+      "w": 128,
+      "h": 128,
+      "label": "6"
+    },
+    "kbm/key_7": {
+      "file": "kbm/key_7.png",
+      "w": 128,
+      "h": 128,
+      "label": "7"
+    },
+    "kbm/key_8": {
+      "file": "kbm/key_8.png",
+      "w": 128,
+      "h": 128,
+      "label": "8"
+    },
+    "kbm/key_9": {
+      "file": "kbm/key_9.png",
+      "w": 128,
+      "h": 128,
+      "label": "9"
+    },
+    "kbm/key_F1": {
+      "file": "kbm/key_F1.png",
+      "w": 128,
+      "h": 128,
+      "label": "F1"
+    },
+    "kbm/key_F2": {
+      "file": "kbm/key_F2.png",
+      "w": 136,
+      "h": 128,
+      "label": "F2"
+    },
+    "kbm/key_F3": {
+      "file": "kbm/key_F3.png",
+      "w": 136,
+      "h": 128,
+      "label": "F3"
+    },
+    "kbm/key_F4": {
+      "file": "kbm/key_F4.png",
+      "w": 136,
+      "h": 128,
+      "label": "F4"
+    },
+    "kbm/key_F5": {
+      "file": "kbm/key_F5.png",
+      "w": 136,
+      "h": 128,
+      "label": "F5"
+    },
+    "kbm/key_F6": {
+      "file": "kbm/key_F6.png",
+      "w": 136,
+      "h": 128,
+      "label": "F6"
+    },
+    "kbm/key_F7": {
+      "file": "kbm/key_F7.png",
+      "w": 136,
+      "h": 128,
+      "label": "F7"
+    },
+    "kbm/key_F8": {
+      "file": "kbm/key_F8.png",
+      "w": 136,
+      "h": 128,
+      "label": "F8"
+    },
+    "kbm/key_F9": {
+      "file": "kbm/key_F9.png",
+      "w": 136,
+      "h": 128,
+      "label": "F9"
+    },
+    "kbm/key_F10": {
+      "file": "kbm/key_F10.png",
+      "w": 160,
+      "h": 128,
+      "label": "F10"
+    },
+    "kbm/key_F11": {
+      "file": "kbm/key_F11.png",
+      "w": 144,
+      "h": 128,
+      "label": "F11"
+    },
+    "kbm/key_F12": {
+      "file": "kbm/key_F12.png",
+      "w": 160,
+      "h": 128,
+      "label": "F12"
+    },
+    "kbm/key_Num0": {
+      "file": "kbm/key_Num0.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num 0"
+    },
+    "kbm/key_Num1": {
+      "file": "kbm/key_Num1.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num 1"
+    },
+    "kbm/key_Num2": {
+      "file": "kbm/key_Num2.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num 2"
+    },
+    "kbm/key_Num3": {
+      "file": "kbm/key_Num3.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num 3"
+    },
+    "kbm/key_Num4": {
+      "file": "kbm/key_Num4.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num 4"
+    },
+    "kbm/key_Num5": {
+      "file": "kbm/key_Num5.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num 5"
+    },
+    "kbm/key_Num6": {
+      "file": "kbm/key_Num6.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num 6"
+    },
+    "kbm/key_Num7": {
+      "file": "kbm/key_Num7.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num 7"
+    },
+    "kbm/key_Num8": {
+      "file": "kbm/key_Num8.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num 8"
+    },
+    "kbm/key_Num9": {
+      "file": "kbm/key_Num9.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num 9"
+    },
+    "kbm/key_Space": {
+      "file": "kbm/key_Space.png",
+      "w": 224,
+      "h": 128,
+      "label": "Space"
+    },
+    "kbm/key_Enter": {
+      "file": "kbm/key_Enter.png",
+      "w": 208,
+      "h": 128,
+      "label": "Enter"
+    },
+    "kbm/key_Esc": {
+      "file": "kbm/key_Esc.png",
+      "w": 168,
+      "h": 128,
+      "label": "Esc"
+    },
+    "kbm/key_Tab": {
+      "file": "kbm/key_Tab.png",
+      "w": 168,
+      "h": 128,
+      "label": "Tab"
+    },
+    "kbm/key_Backspace": {
+      "file": "kbm/key_Backspace.png",
+      "w": 304,
+      "h": 128,
+      "label": "Backspace"
+    },
+    "kbm/key_LShift": {
+      "file": "kbm/key_LShift.png",
+      "w": 184,
+      "h": 128,
+      "label": "Shift"
+    },
+    "kbm/key_RShift": {
+      "file": "kbm/key_RShift.png",
+      "w": 184,
+      "h": 128,
+      "label": "Shift"
+    },
+    "kbm/key_LCtrl": {
+      "file": "kbm/key_LCtrl.png",
+      "w": 176,
+      "h": 128,
+      "label": "Ctrl"
+    },
+    "kbm/key_RCtrl": {
+      "file": "kbm/key_RCtrl.png",
+      "w": 176,
+      "h": 128,
+      "label": "Ctrl"
+    },
+    "kbm/key_Up": {
+      "file": "kbm/key_Up.png",
+      "w": 128,
+      "h": 128,
+      "label": "↑"
+    },
+    "kbm/key_Down": {
+      "file": "kbm/key_Down.png",
+      "w": 128,
+      "h": 128,
+      "label": "↓"
+    },
+    "kbm/key_Left": {
+      "file": "kbm/key_Left.png",
+      "w": 128,
+      "h": 128,
+      "label": "←"
+    },
+    "kbm/key_Right": {
+      "file": "kbm/key_Right.png",
+      "w": 128,
+      "h": 128,
+      "label": "→"
+    },
+    "kbm/key_Insert": {
+      "file": "kbm/key_Insert.png",
+      "w": 152,
+      "h": 128,
+      "label": "Ins"
+    },
+    "kbm/key_Delete": {
+      "file": "kbm/key_Delete.png",
+      "w": 160,
+      "h": 128,
+      "label": "Del"
+    },
+    "kbm/key_Home": {
+      "file": "kbm/key_Home.png",
+      "w": 240,
+      "h": 128,
+      "label": "Home"
+    },
+    "kbm/key_End": {
+      "file": "kbm/key_End.png",
+      "w": 176,
+      "h": 128,
+      "label": "End"
+    },
+    "kbm/key_PageUp": {
+      "file": "kbm/key_PageUp.png",
+      "w": 224,
+      "h": 128,
+      "label": "PgUp"
+    },
+    "kbm/key_PageDown": {
+      "file": "kbm/key_PageDown.png",
+      "w": 224,
+      "h": 128,
+      "label": "PgDn"
+    },
+    "kbm/key_CapsLock": {
+      "file": "kbm/key_CapsLock.png",
+      "w": 208,
+      "h": 128,
+      "label": "Caps"
+    },
+    "kbm/key_Semicolon": {
+      "file": "kbm/key_Semicolon.png",
+      "w": 128,
+      "h": 128,
+      "label": ";"
+    },
+    "kbm/key_Equals": {
+      "file": "kbm/key_Equals.png",
+      "w": 128,
+      "h": 128,
+      "label": "="
+    },
+    "kbm/key_Comma": {
+      "file": "kbm/key_Comma.png",
+      "w": 128,
+      "h": 128,
+      "label": ","
+    },
+    "kbm/key_Minus": {
+      "file": "kbm/key_Minus.png",
+      "w": 128,
+      "h": 128,
+      "label": "-"
+    },
+    "kbm/key_Period": {
+      "file": "kbm/key_Period.png",
+      "w": 128,
+      "h": 128,
+      "label": "."
+    },
+    "kbm/key_Slash": {
+      "file": "kbm/key_Slash.png",
+      "w": 128,
+      "h": 128,
+      "label": "/"
+    },
+    "kbm/key_Backquote": {
+      "file": "kbm/key_Backquote.png",
+      "w": 128,
+      "h": 128,
+      "label": "`"
+    },
+    "kbm/key_LBracket": {
+      "file": "kbm/key_LBracket.png",
+      "w": 128,
+      "h": 128,
+      "label": "["
+    },
+    "kbm/key_Backslash": {
+      "file": "kbm/key_Backslash.png",
+      "w": 128,
+      "h": 128,
+      "label": "\\"
+    },
+    "kbm/key_RBracket": {
+      "file": "kbm/key_RBracket.png",
+      "w": 128,
+      "h": 128,
+      "label": "]"
+    },
+    "kbm/key_Quote": {
+      "file": "kbm/key_Quote.png",
+      "w": 128,
+      "h": 128,
+      "label": "'"
+    },
+    "kbm/key_NumAdd": {
+      "file": "kbm/key_NumAdd.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num +"
+    },
+    "kbm/key_NumSub": {
+      "file": "kbm/key_NumSub.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num -"
+    },
+    "kbm/key_NumMul": {
+      "file": "kbm/key_NumMul.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num *"
+    },
+    "kbm/key_NumDiv": {
+      "file": "kbm/key_NumDiv.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num /"
+    },
+    "kbm/key_NumDot": {
+      "file": "kbm/key_NumDot.png",
+      "w": 224,
+      "h": 128,
+      "label": "Num ."
+    },
+    "kbm/mouse_Mouse1": {
+      "file": "kbm/mouse_Mouse1.png",
+      "w": 96,
+      "h": 128,
+      "label": "LMB"
+    },
+    "kbm/mouse_Mouse2": {
+      "file": "kbm/mouse_Mouse2.png",
+      "w": 96,
+      "h": 128,
+      "label": "RMB"
+    },
+    "kbm/mouse_Mouse3": {
+      "file": "kbm/mouse_Mouse3.png",
+      "w": 96,
+      "h": 128,
+      "label": "MMB"
+    },
+    "kbm/mouse_Mouse4": {
+      "file": "kbm/mouse_Mouse4.png",
+      "w": 104,
+      "h": 128,
+      "label": "Mouse4"
+    },
+    "kbm/mouse_Mouse5": {
+      "file": "kbm/mouse_Mouse5.png",
+      "w": 104,
+      "h": 128,
+      "label": "Mouse5"
+    },
+    "kbm/mouse_WheelUp": {
+      "file": "kbm/mouse_WheelUp.png",
+      "w": 128,
+      "h": 128,
+      "label": "WheelUp"
+    },
+    "kbm/mouse_WheelDown": {
+      "file": "kbm/mouse_WheelDown.png",
+      "w": 128,
+      "h": 128,
+      "label": "WheelDown"
+    },
+    "kbm/mouse_move": {
+      "file": "kbm/mouse_move.png",
+      "w": 128,
+      "h": 128,
+      "label": "MouseMove"
+    },
+    "ps/cross": {
+      "file": "ps/cross.png",
+      "w": 128,
+      "h": 128,
+      "label": "✕"
+    },
+    "ps/circle": {
+      "file": "ps/circle.png",
+      "w": 128,
+      "h": 128,
+      "label": "○"
+    },
+    "ps/square": {
+      "file": "ps/square.png",
+      "w": 128,
+      "h": 128,
+      "label": "□"
+    },
+    "ps/triangle": {
+      "file": "ps/triangle.png",
+      "w": 128,
+      "h": 128,
+      "label": "△"
+    },
+    "ps/l1": {
+      "file": "ps/l1.png",
+      "w": 160,
+      "h": 128,
+      "label": "L1"
+    },
+    "ps/r1": {
+      "file": "ps/r1.png",
+      "w": 160,
+      "h": 128,
+      "label": "R1"
+    },
+    "ps/l2": {
+      "file": "ps/l2.png",
+      "w": 112,
+      "h": 128,
+      "label": "L2"
+    },
+    "ps/r2": {
+      "file": "ps/r2.png",
+      "w": 112,
+      "h": 128,
+      "label": "R2"
+    },
+    "ps/l3": {
+      "file": "ps/l3.png",
+      "w": 112,
+      "h": 128,
+      "label": "L3"
+    },
+    "ps/r3": {
+      "file": "ps/r3.png",
+      "w": 112,
+      "h": 128,
+      "label": "R3"
+    },
+    "ps/lstick": {
+      "file": "ps/lstick.png",
+      "w": 128,
+      "h": 128,
+      "label": "L"
+    },
+    "ps/lstick_up": {
+      "file": "ps/lstick_up.png",
+      "w": 96,
+      "h": 128,
+      "label": "L↑"
+    },
+    "ps/lstick_down": {
+      "file": "ps/lstick_down.png",
+      "w": 96,
+      "h": 128,
+      "label": "L↓"
+    },
+    "ps/lstick_left": {
+      "file": "ps/lstick_left.png",
+      "w": 152,
+      "h": 128,
+      "label": "L←"
+    },
+    "ps/lstick_right": {
+      "file": "ps/lstick_right.png",
+      "w": 152,
+      "h": 128,
+      "label": "L→"
+    },
+    "ps/lstick_updown": {
+      "file": "ps/lstick_updown.png",
+      "w": 88,
+      "h": 128,
+      "label": "L↕"
+    },
+    "ps/lstick_leftright": {
+      "file": "ps/lstick_leftright.png",
+      "w": 176,
+      "h": 128,
+      "label": "L↔"
+    },
+    "ps/rstick": {
+      "file": "ps/rstick.png",
+      "w": 128,
+      "h": 128,
+      "label": "R"
+    },
+    "ps/rstick_up": {
+      "file": "ps/rstick_up.png",
+      "w": 96,
+      "h": 128,
+      "label": "R↑"
+    },
+    "ps/rstick_down": {
+      "file": "ps/rstick_down.png",
+      "w": 96,
+      "h": 128,
+      "label": "R↓"
+    },
+    "ps/rstick_left": {
+      "file": "ps/rstick_left.png",
+      "w": 152,
+      "h": 128,
+      "label": "R←"
+    },
+    "ps/rstick_right": {
+      "file": "ps/rstick_right.png",
+      "w": 152,
+      "h": 128,
+      "label": "R→"
+    },
+    "ps/rstick_updown": {
+      "file": "ps/rstick_updown.png",
+      "w": 88,
+      "h": 128,
+      "label": "R↕"
+    },
+    "ps/rstick_leftright": {
+      "file": "ps/rstick_leftright.png",
+      "w": 176,
+      "h": 128,
+      "label": "R↔"
+    },
+    "ps/dpad": {
+      "file": "ps/dpad.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad"
+    },
+    "ps/dpad_up": {
+      "file": "ps/dpad_up.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad ↑"
+    },
+    "ps/dpad_down": {
+      "file": "ps/dpad_down.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad ↓"
+    },
+    "ps/dpad_left": {
+      "file": "ps/dpad_left.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad ←"
+    },
+    "ps/dpad_right": {
+      "file": "ps/dpad_right.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad →"
+    },
+    "ps/dpad_updown": {
+      "file": "ps/dpad_updown.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad ↕"
+    },
+    "ps/dpad_leftright": {
+      "file": "ps/dpad_leftright.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad ↔"
+    },
+    "ps/options": {
+      "file": "ps/options.png",
+      "w": 104,
+      "h": 128,
+      "label": "Options"
+    },
+    "ps/create": {
+      "file": "ps/create.png",
+      "w": 104,
+      "h": 128,
+      "label": "Create"
+    },
+    "ps/touchpad": {
+      "file": "ps/touchpad.png",
+      "w": 176,
+      "h": 128,
+      "label": "Touchpad"
+    },
+    "xbox/a": {
+      "file": "xbox/a.png",
+      "w": 128,
+      "h": 128,
+      "label": "A"
+    },
+    "xbox/b": {
+      "file": "xbox/b.png",
+      "w": 128,
+      "h": 128,
+      "label": "B"
+    },
+    "xbox/x": {
+      "file": "xbox/x.png",
+      "w": 128,
+      "h": 128,
+      "label": "X"
+    },
+    "xbox/y": {
+      "file": "xbox/y.png",
+      "w": 128,
+      "h": 128,
+      "label": "Y"
+    },
+    "xbox/lb": {
+      "file": "xbox/lb.png",
+      "w": 160,
+      "h": 128,
+      "label": "LB"
+    },
+    "xbox/rb": {
+      "file": "xbox/rb.png",
+      "w": 160,
+      "h": 128,
+      "label": "RB"
+    },
+    "xbox/lt": {
+      "file": "xbox/lt.png",
+      "w": 112,
+      "h": 128,
+      "label": "LT"
+    },
+    "xbox/rt": {
+      "file": "xbox/rt.png",
+      "w": 112,
+      "h": 128,
+      "label": "RT"
+    },
+    "xbox/ls": {
+      "file": "xbox/ls.png",
+      "w": 112,
+      "h": 128,
+      "label": "LS"
+    },
+    "xbox/rs": {
+      "file": "xbox/rs.png",
+      "w": 112,
+      "h": 128,
+      "label": "RS"
+    },
+    "xbox/lstick": {
+      "file": "xbox/lstick.png",
+      "w": 128,
+      "h": 128,
+      "label": "L"
+    },
+    "xbox/lstick_up": {
+      "file": "xbox/lstick_up.png",
+      "w": 96,
+      "h": 128,
+      "label": "L↑"
+    },
+    "xbox/lstick_down": {
+      "file": "xbox/lstick_down.png",
+      "w": 96,
+      "h": 128,
+      "label": "L↓"
+    },
+    "xbox/lstick_left": {
+      "file": "xbox/lstick_left.png",
+      "w": 152,
+      "h": 128,
+      "label": "L←"
+    },
+    "xbox/lstick_right": {
+      "file": "xbox/lstick_right.png",
+      "w": 152,
+      "h": 128,
+      "label": "L→"
+    },
+    "xbox/lstick_updown": {
+      "file": "xbox/lstick_updown.png",
+      "w": 88,
+      "h": 128,
+      "label": "L↕"
+    },
+    "xbox/lstick_leftright": {
+      "file": "xbox/lstick_leftright.png",
+      "w": 176,
+      "h": 128,
+      "label": "L↔"
+    },
+    "xbox/rstick": {
+      "file": "xbox/rstick.png",
+      "w": 128,
+      "h": 128,
+      "label": "R"
+    },
+    "xbox/rstick_up": {
+      "file": "xbox/rstick_up.png",
+      "w": 96,
+      "h": 128,
+      "label": "R↑"
+    },
+    "xbox/rstick_down": {
+      "file": "xbox/rstick_down.png",
+      "w": 96,
+      "h": 128,
+      "label": "R↓"
+    },
+    "xbox/rstick_left": {
+      "file": "xbox/rstick_left.png",
+      "w": 152,
+      "h": 128,
+      "label": "R←"
+    },
+    "xbox/rstick_right": {
+      "file": "xbox/rstick_right.png",
+      "w": 152,
+      "h": 128,
+      "label": "R→"
+    },
+    "xbox/rstick_updown": {
+      "file": "xbox/rstick_updown.png",
+      "w": 88,
+      "h": 128,
+      "label": "R↕"
+    },
+    "xbox/rstick_leftright": {
+      "file": "xbox/rstick_leftright.png",
+      "w": 176,
+      "h": 128,
+      "label": "R↔"
+    },
+    "xbox/dpad": {
+      "file": "xbox/dpad.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad"
+    },
+    "xbox/dpad_up": {
+      "file": "xbox/dpad_up.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad ↑"
+    },
+    "xbox/dpad_down": {
+      "file": "xbox/dpad_down.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad ↓"
+    },
+    "xbox/dpad_left": {
+      "file": "xbox/dpad_left.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad ←"
+    },
+    "xbox/dpad_right": {
+      "file": "xbox/dpad_right.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad →"
+    },
+    "xbox/dpad_updown": {
+      "file": "xbox/dpad_updown.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad ↕"
+    },
+    "xbox/dpad_leftright": {
+      "file": "xbox/dpad_leftright.png",
+      "w": 128,
+      "h": 128,
+      "label": "D-Pad ↔"
+    },
+    "xbox/view": {
+      "file": "xbox/view.png",
+      "w": 128,
+      "h": 128,
+      "label": "View"
+    },
+    "xbox/menu": {
+      "file": "xbox/menu.png",
+      "w": 128,
+      "h": 128,
+      "label": "Menu"
+    },
+    "kbm/key_UnboundEn": {
+      "file": "kbm/key_UnboundEn.png",
+      "w": 224,
+      "h": 128,
+      "label": "Unbound"
+    },
+    "kbm/key_UnboundZh": {
+      "file": "kbm/key_UnboundZh.png",
+      "w": 176,
+      "h": 128,
+      "label": "未绑定"
+    }
+  }
+}

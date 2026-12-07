@@ -1,0 +1,39 @@
+name: 问题回报 / Bug report
+description: 游戏或启动器出错、画面或声音不对 / Something is wrong in the game or the launcher
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先在启动器「文件 › 生成问题报告」生成压缩包，拖到下面的附件框里（里面的路径已隐去，上传前可以打开检查）。
+        In the launcher, use 文件 › 生成问题报告 and drop the zip below (paths in it are hidden).
+        **不要上传游戏文件或光盘镜像。** Do not upload game files or disc images.
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么 / What happened
+      description: 在哪个关卡、做了什么、看到了什么 / Where, what you did, what you saw
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎样重现 / How to make it happen again
+      placeholder: "1. …\n2. …"
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / Version
+      description: 启动器左上角 / top left of the launcher (WebBug2 vX.Y.Z)
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: 游戏语言 / Game language
+      options: [简体中文, English]
+  - type: textarea
+    id: report
+    attributes:
+      label: 问题报告压缩包 / Report zip
+      description: WebBug2-report-….zip（拖进来 / drop it here）
