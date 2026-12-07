@@ -26,11 +26,14 @@ bool map_press();
 // Game thread, between xd3d::ov::begin and xd3d::ov::end. The first call loads Direct2D (delay-loaded).
 bool draw_map_bars(int category, bool expanded);
 void draw_pointer(float x, float y, int ov_h, float alpha);
-// The PC text box over the game's name-entry page (sm2_uimouse.cpp, keyboard and mouse), drawn by menu/ like the
-// pause menu and redrawn only when the state changes; the caret blinks as a separate quad. Game thread, between
-// xd3d::ov::begin and xd3d::ov::end. hit: the buttons and caret in the game's 640 x 480 units. The language is the
-// menu's own (state.english, k and the offsets are filled in here).
-void draw_name_box(const menuui::NameState &state, menuui::NameHit &hit, bool caret_on);
+// The port's name-entry page over the whole frame (sm2_uimouse.cpp: the game's name page under it), drawn by menu/
+// like the pause menu and redrawn only when the state changes; the caret blinks as a separate quad. Game thread,
+// between xd3d::ov::begin and xd3d::ov::end (ow x oh: the area it reported). hit: the cells as fractions of that area
+// (the caret in canvas pixels). The language is the menu's own (state.english is filled in here).
+void draw_name_box(const menuui::NameState &state, menuui::NameHit &hit, bool caret_on, int ow, int oh);
+// The port's plain page backdrop over the whole frame (ow x oh, between xd3d::ov::begin and end): covers the game's
+// front-end pages between the title and a new game (the name page draws its own).
+void draw_front_backdrop(int ow, int oh);
 // tests: --menu-script "S:step,..." seconds after the game's first frame. Steps: open, close, up, down, left, right,
 // ok, back, tab+, tab-, reset, pad, mouse, move:X:Y (1920x1080 units), click:X:Y, shot
 bool parse_script(const std::wstring &spec);

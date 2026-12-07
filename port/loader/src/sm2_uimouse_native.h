@@ -10,7 +10,7 @@ struct Page {
     int id = -1, mode = 0;
     bool front = false;
     bool naming() const;
-    bool name_box() const; // the boot name entry (not the same page reused for codes): the port's PC text box
+    bool name_box() const; // the boot name entry (item 38: continue without saving), not the pause screen's (40: cancel)
     bool map() const { return id == -3 && object != 0; }
     bool skip() const { return id == -4 && object != 0; }
     bool operator==(const Page &) const = default;
@@ -42,7 +42,10 @@ void character(const Page &page, char key);
 // font bytes) and whether it is still the untouched default, which the next key or Backspace clears.
 struct Name { char bytes[16]; int length; bool untouched; };
 bool name(const Page &page, Name &out);
-void name_continue(const Page &page); // the page's own "continue without saving" (item 38)
+// The game's front end (title, the boot save pages, the name page): its state (+76; 3 = the title) and page (+24)
+// with the page's vtable. state -1: no front end (in the game).
+struct Front { int state = -1, id = -1; uintptr_t vt = 0; };
+Front front();
 void trace(const Page &page, unsigned frame);
 bool fixture(const char *name);
 }

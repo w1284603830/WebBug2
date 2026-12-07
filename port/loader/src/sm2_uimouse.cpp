@@ -46,7 +46,7 @@ native::Page page;
 unsigned serial;
 int last_target=-1;
 
-// The PC text box on the boot name entry (keyboard and mouse; a controller keeps the game's own keyboard).
+// The port's name page over the game's name entry (menu/ draws it; the game's page stays under it and does the work).
 // Every key still goes through the page's own handlers: its 10-letter limit, the untouched default, the cheat name.
 constexpr UINT WM_APP_NAME_IME = WM_APP + 0x57; // wParam 1: the window has no IME while a name can be typed
 std::atomic<int> name_notice;                  // 1 not a letter or digit, 2 full (shown for a while)
@@ -54,7 +54,7 @@ std::atomic<ULONGLONG> name_notice_at, name_typed_at;
 menuui::NameState name_state;
 menuui::NameHit name_hit;
 int name_hover=-1;
-float bar_l, bar_r; // the game's legend on its prompt bar, collected while the page is up
+bool name_back; // the game's legend on the page has B (back), collected while the page is up
 bool box_shown, pointer_shown, map_shown, ime_off; // the last frame's overlays, redrawn on in-between frames
 
 bool typing_vk(unsigned vk)
@@ -139,7 +139,7 @@ void set_page(const native::Page &next,unsigned frame)
     generation=page.object ? ++serial : 0;
     name_open=page.naming();
     name_hover=-1; name_hit={}; name_notice=0;
-    bar_l=1e9f; bar_r=-1e9f;
+    name_back=false;
     if (!script.empty() || window_test::enabled()) native::trace(page,frame);
     if (page.object && (!g_cfg.background || window_test::enabled())) host3d::follow_capture(false);
 }
@@ -188,13 +188,24 @@ const native::Hit *target(const std::vector<native::Hit> &hits,float x,float y)
     }
     return best;
 }
-bool box_on() { return installed && page.name_box() && (g_cfg.port_menu || !using_pad); }
-int box_target(float x,float y)
+// The port's name page: at boot and from the pause screen with the port's menus; without them only the boot page for
+// the keyboard and mouse (the game's own page has no text box).
+bool box_on() { return installed && page.naming() && (g_cfg.port_menu || (!using_pad && page.name_box())); }
+// the page's item under the pointer (fractions of the frame), -1 none
+int box_target(float fx,float fy)
 {
-    auto in=[&](const menuui::Box &b) { return b.w>0 && x>=b.x && x<b.x+b.w && y>=b.y && y<b.y+b.h; };
-    if (in(name_hit.ok)) return 0;
-    if (in(name_hit.nosave)) return 1;
+    for (int i=0;i<menuui::kNameItems;i++) {
+        const menuui::Box &b=name_hit.cells[i];
+        if (b.w>0 && fx>=b.x && fx<b.x+b.w && fy>=b.y && fy<b.y+b.h) return i;
+    }
     return -1;
+}
+// the pointer over an item moves the game's selection there (its own sound), as a controller would
+void hover_box(float fx,float fy)
+{
+    int h=box_target(fx,fy);
+    if (h>=0 && h!=name_hover) native::select(page,{native::Kind::Row,h,0,0,0,0});
+    name_hover=h;
 }
 void type_name(char c)
 {
@@ -205,7 +216,7 @@ void type_name(char c)
     native::character(page,c);
     name_typed_at=GetTickCount64();
 }
-void apply_box(const Input &e,Geometry &g,bool moved)
+void apply_box(const Input &e,bool moved)
 {
     switch (e.action) {
     case Action::Type:
@@ -214,23 +225,34 @@ void apply_box(const Input &e,Geometry &g,bool moved)
         break;
     case Action::Move:
         if (moved) using_pad=false;
-        name_hover=box_target(g.x,g.y);
+        if (!using_pad) hover_box(pointer_x,pointer_y);
         break;
     case Action::Click: {
         using_pad=false;
-        int h=box_target(g.x,g.y);
-        if (e.script) logf("[ui-name] click %.1f,%.1f target=%d",g.x,g.y,h);
-        if (h==0 && name_hit.ok_enabled) native::character(page,'\r'); // the page's Y: starts only with a name
-        else if (h==1) native::name_continue(page);
+        int h=box_target(pointer_x,pointer_y);
+        if (e.script) logf("[ui-name] click %.3f,%.3f target=%d",pointer_x,pointer_y,h);
+        if (h<0 || (h==menuui::kNameStart && name_state.length==0)) break; // the game refuses an empty name
+        native::Name n{};
+        if (h<=36 && native::name(page,n) && !n.untouched && n.length>=10) notice(2);
+        else name_notice=0;
+        name_hover=h;
+        native::confirm(page,{native::Kind::Row,h,0,0,0,0}); // the game's own A on that item
+        name_typed_at=GetTickCount64();
         break;
     }
-    case Action::Inspect: {
-        const auto &a=name_hit.ok, &b=name_hit.nosave;
-        logf("[ui-name] box ok=%.1f,%.1f,%.1f,%.1f enabled=%d continue=%.1f,%.1f,%.1f,%.1f bar=%.1f..%.1f",
-             a.x,a.y,a.x+a.w,a.y+a.h,(int)name_hit.ok_enabled,b.x,b.y,b.x+b.w,b.y+b.h,name_state.bar_l,name_state.bar_r);
+    case Action::Back:
+        using_pad=false;
+        if (name_state.back) native::button(page,native::B);
         break;
-    }
-    default: // the wheel and the right button would only move the hidden keyboard's selection
+    case Action::Inspect:
+        for (int i=0;i<menuui::kNameItems;i++) {
+            const menuui::Box &b=name_hit.cells[i];
+            if (b.w>0) logf("[ui-name] cell %d rect=%.4f,%.4f,%.4f,%.4f",i,b.x,b.y,b.x+b.w,b.y+b.h);
+        }
+        logf("[ui-name] state selection=%d mask=%llx back=%d pad=%d",name_state.grid_selection,
+             (unsigned long long)name_state.grid_mask,(int)name_state.back,(int)name_state.pad);
+        break;
+    default: // the wheel would only move the selection
         break;
     }
 }
@@ -255,15 +277,13 @@ void update_box()
     if (!native::name(page,n)) return;
     menuui::NameState s;
     s.pad = using_pad || !g_cfg.ui_mouse;
-    if (s.pad) {
-        s.grid_selection = native::selection(page);
-        const auto hint = sm2prompt::display_mode();
-        const bool ps = hint == sm2prompt::Mode::PlayStation ||
-            ((hint == sm2prompt::Mode::Keyboard || hint == sm2prompt::Mode::Original) && sm2prompt::last_device() == sm2prompt::Mode::PlayStation);
-        const auto pad = pad_map();
-        for (int action : {sm2pad::Jump, sm2pad::Attack, sm2pad::Web})
-            s.pad_keys.emplace_back(ps ? sm2pad::phys_ps(pad.src[action]) : sm2pad::phys_xbox(pad.src[action]));
-    }
+    s.grid_selection = native::selection(page);
+    const auto hint = sm2prompt::display_mode();
+    s.ps = hint == sm2prompt::Mode::PlayStation ||
+        ((hint == sm2prompt::Mode::Keyboard || hint == sm2prompt::Mode::Original) && sm2prompt::last_device() == sm2prompt::Mode::PlayStation);
+    const auto pad = pad_map();
+    for (int action : {sm2pad::Jump, sm2pad::Attack, sm2pad::Web, sm2pad::Counter}) // A X Y B
+        s.pad_keys.emplace_back(sm2pad::phys_xbox(pad.src[action]));
     s.selected=n.untouched;
     s.length=n.length;
     s.text=display_name(n);
@@ -274,17 +294,17 @@ void update_box()
     std::vector<native::Hit> hits;
     native::layout(page,hits);
     for (const auto &h:hits) {
-        if (s.pad && h.kind==native::Kind::Row && h.index>=0 && h.index<=40) s.grid_mask |= 1ull<<h.index;
-        if (h.kind!=native::Kind::Hint) continue;
-        bar_l=std::min(bar_l,h.l); bar_r=std::max(bar_r,h.r);
+        if (h.kind==native::Kind::Row && h.index>=0 && h.index<menuui::kNameItems) s.grid_mask |= 1ull<<h.index;
+        if (h.kind==native::Kind::Hint && h.index==native::B) name_back=true;
     }
-    if (bar_l<bar_r) { s.bar_l=bar_l; s.bar_r=bar_r; }
-    if (g_cfg.background && (s.pad!=name_state.pad || s.grid_selection!=name_state.grid_selection))
-        logf("[ui-name] grid=%d cell=%d text=%s", int(s.pad), s.grid_selection, narrow(s.text).c_str());
-    if (s.text!=name_state.text || s.selected!=name_state.selected || s.notice!=name_state.notice || s.hover!=name_state.hover
-        || s.bar_l!=name_state.bar_l || s.bar_r!=name_state.bar_r)
-        logf("[ui-name] text=\"%s\" length=%d default=%d notice=%d hover=%d bar=%.1f..%.1f",narrow(s.text).c_str(),s.length,
-             (int)s.selected,s.notice,s.hover,s.bar_l,s.bar_r);
+    s.back=name_back;
+    if (g_cfg.background && (s.pad!=name_state.pad || s.grid_selection!=name_state.grid_selection || s.back!=name_state.back
+        || s.grid_mask!=name_state.grid_mask))
+        logf("[ui-name] grid=%d cell=%d mask=%llx back=%d text=%s", int(s.pad), s.grid_selection,
+             (unsigned long long)s.grid_mask, int(s.back), narrow(s.text).c_str());
+    if (s.text!=name_state.text || s.selected!=name_state.selected || s.notice!=name_state.notice || s.hover!=name_state.hover)
+        logf("[ui-name] text=\"%s\" length=%d default=%d notice=%d hover=%d",narrow(s.text).c_str(),s.length,
+             (int)s.selected,s.notice,s.hover);
     name_state=s;
 }
 void set_ime(HWND window,bool off)
@@ -311,12 +331,12 @@ void apply(const Input &e,Geometry &g,unsigned frame)
     if (!page.object) return;
     if (e.action==Action::Release) { dragging_map=false; return; }
     if (!e.script && e.action==Action::Move && !e.hold) dragging_map=false;
-    if (e.position && !in_picture) { last_target=-1; return; }
-    if (box_on()) {
-        apply_box(e,g,moved);
+    if (box_on()) { // the whole frame is the port's page
+        apply_box(e,moved);
         if (e.script) native::trace(native::current(),frame);
         return;
     }
+    if (e.position && !in_picture) { last_target=-1; return; }
     if (page.map() && dragging_map && e.action==Action::Move && moved) {
         if (!sm2map::drag(px,py,g.x,g.y)) native::map_pan(g.x-px,g.y-py,frame);
         return;
@@ -367,7 +387,7 @@ void draw(bool box,bool pointer)
         if (box) {
             // a steady caret while typing, then the usual blink
             bool caret=(GetTickCount64()-name_typed_at.load())/530%2==0;
-            sm2menu::draw_name_box(name_state,name_hit,caret);
+            sm2menu::draw_name_box(name_state,name_hit,caret,w,h);
         }
         if (pointer) sm2menu::draw_pointer(pointer_x*w,pointer_y*h,h,1.0f);
         xd3d::ov::end();
@@ -440,6 +460,13 @@ void window_message(HWND window,UINT message,WPARAM key,LPARAM data)
         using_pad=false;
         if (world_map_open && key==VK_F1 && !(data & (1u<<30))) { legend_toggle=true; held[key]=true; }
         if (name_open && typing_vk((unsigned)key)) held[key]=true;
+        if (name_open && key==VK_ESCAPE && owner && !(data & (1u<<30))) { // the name page's back (the game reads Esc as START)
+            held[key]=true;
+            Input e;
+            e.generation=owner;
+            e.action=Action::Back;
+            queue(std::move(e));
+        }
         return;
     }
     if (!owner || !host3d::mouse_foreground()) return;
@@ -489,7 +516,7 @@ void on_swap(uint32_t frame)
         if (page.map() && !world_map_open) native::map_frame({},frame);
         page=active_page;
         map_shown=world_map_open;
-        box_shown=g_cfg.port_menu && page.name_box();
+        box_shown=g_cfg.port_menu && page.naming();
         pointer_shown=false;
         if (box_shown) update_box();
         if (map_shown || box_shown) draw(box_shown,false);
@@ -513,9 +540,12 @@ void on_swap(uint32_t frame)
             dragging_map=false; sm2map::cancel_drag();
             native::cancel_map_input();
             map_shown=world_map_open;
-            if (map_shown) draw(false,false);
         }
-        box_shown=pointer_shown=false;
+        // with the window in the background the port's name page stays up; its input waits for the foreground
+        box_shown=box_on() && page.object;
+        if (box_shown) { name_hover=-1; update_box(); }
+        if (map_shown || box_shown) draw(box_shown,false);
+        pointer_shown=false;
         cursor_hidden(false);
         native::next_frame(false);
         if (window_test::enabled()) window_test::save_frame();
@@ -530,6 +560,7 @@ void on_swap(uint32_t frame)
         }
     }
     if (have_position) in_picture=geometry.locate(pointer_x,pointer_y);
+    const bool box_before=box_on() && available; // the game's frame under this swap still holds its name page
     std::vector<Input> events;
     {
         std::lock_guard lock(input_mutex);
@@ -549,7 +580,7 @@ void on_swap(uint32_t frame)
         return;
     }
     if(page.map()) native::map_frame(page,frame);
-    bool visible=page.object && have_position && in_picture && !using_pad && (front || !script.empty());
+    bool visible=page.object && have_position && (in_picture || box_on()) && !using_pad && (front || !script.empty());
     if (front && page.object) {
         POINT pt;
         if (!host3d::mouse_screen_point(&pt) || !host3d::mouse_over_window(pt)) visible=false;
@@ -557,12 +588,15 @@ void on_swap(uint32_t frame)
     cursor_hidden(front && page.object && (using_pad || visible));
     bool box=box_on() && available;
     if (box) {
-        if (have_position && in_picture && !using_pad) name_hover=box_target(geometry.x,geometry.y);
+        if (have_position && !using_pad) hover_box(pointer_x,pointer_y);
         else name_hover=-1;
         update_box();
     }
+    // a click or key left the name page during this swap: this frame was drawn with the game's page, so the port's
+    // page stays over it once more (the next frame has the page the game went to, or the port's page for it)
+    const bool box_last=!box && box_before;
     box_shown=box; pointer_shown=visible; map_shown=page.map() && g_cfg.port_menu;
-    if (box || visible || map_shown) draw(box,visible);
+    if (box || box_last || visible || map_shown) draw(box || box_last,visible);
     if (window_test::enabled()) window_test::save_frame();
     native::next_frame(page.object && (front || !script.empty()));
 }

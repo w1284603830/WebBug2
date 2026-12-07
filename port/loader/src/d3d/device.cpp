@@ -508,7 +508,7 @@ const char kSeamPS[] = "sampler2D col : register(s0);\n"
 IDirect3DPixelShader9 *g_seam_ps;
 Surface *g_main_z; // the depth surface the game uses with its back buffer
 
-// ---- Shader model 3 post passes: SMAA-style anti-aliasing and depth of field ----
+// ---- Shader model 3 post passes: SMAA-style anti-aliasing ----
 // These pixel shaders need ps_3_0 (loops that stop early, tex2Dlod), which Direct3D 9 pairs only with a vs_3_0:
 // they draw a clip-space quad through a pass-through vertex shader instead of fullscreen_pass's XYZRHW vertices.
 const char kPostVS[] = "struct V { float4 p : POSITION; float2 t : TEXCOORD0; };\n"
@@ -533,7 +533,7 @@ bool post_init()
                                     D3DDECL_END()};
     host3d::dev()->CreateVertexDeclaration(el, &g_post_decl);
     ok = g_post_vs && g_post_decl;
-    if (!ok) logf("[d3d] shader model 3 post passes not available (SMAA, depth of field)");
+    if (!ok) logf("[d3d] shader model 3 post passes not available (SMAA)");
     return ok;
 }
 
@@ -722,89 +722,6 @@ bool smaa(IDirect3DTexture9 *src, IDirect3DSurface9 *out, uint32_t w, uint32_t h
     se->Release();
     sw->Release();
     return true;
-}
-
-// Depth of field (g_cfg.dof; the game has none): applied to the back buffer once per frame, just before the HUD
-// (dof_before_2d below). The focus is the nearest of five depths around the picture's middle (the hero or what the
-// camera looks at), 3-150 m. Only what lies beyond max(3 x focus, 60 m) softens, fully at 5x that distance, by at
-// most 5 pixels at 1080 lines: a light background blur that leaves the action sharp. Sharper (nearer) samples do not
-// bleed into the blurred background. Distances come from the depth buffer (INTZ) and the game's near/far planes.
-const char kDofPS[] =
-    "sampler2D col : register(s0);\n"
-    "sampler2D dep : register(s1);\n"
-    "float4 px : register(c0);\n"  // 1/w, 1/h, w, h
-    "float4 cam : register(c1);\n" // near, far, largest radius (pixels)
-    "float D(float2 uv) { float d = tex2Dlod(dep, float4(uv, 0, 0)).r; return cam.x * cam.y / max(cam.y - d * (cam.y - cam.x), 1e-4); }\n"
-    "float4 main(float2 uv : TEXCOORD0) : COLOR0 {\n"
-    "  float f = min(min(D(float2(0.5, 0.5)), D(float2(0.45, 0.55))), min(min(D(float2(0.55, 0.55)), D(float2(0.5, 0.62))), D(float2(0.5, 0.42))));\n"
-    "  float s = max(3.0 * clamp(f, 3.0, 150.0), 60.0);\n"
-    "  float4 c = tex2Dlod(col, float4(uv, 0, 0));\n"
-    "  float r = saturate((D(uv) - s) / (4.0 * s)) * cam.z;\n"
-    "  [branch] if (r < 0.5) return c;\n"
-    "  float3 sum = c.rgb; float n = 1;\n"
-    "  [loop] for (int i = 0; i < 16; i++) {\n"
-    "    float a = i * 2.39996, k = sqrt((i + 0.5) / 16.0);\n" // golden-angle spiral over the disk
-    "    float2 o = float2(cos(a), sin(a)) * k * r * px.xy;\n"
-    "    float rs = saturate((D(uv + o) - s) / (4.0 * s)) * cam.z;\n"
-    "    float w = saturate(rs / r);\n"
-    "    sum += tex2Dlod(col, float4(uv + o, 0, 0)).rgb * w; n += w;\n"
-    "  }\n"
-    "  return float4(sum / n, c.a);\n"
-    "}\n";
-
-IDirect3DTexture9 *snapshot_of(IDirect3DTexture9 *src);
-uint32_t g_dof_3d;          // 3D draws on the back buffer this frame
-uint32_t g_dof_after;       // of them after the depth of field (drawn sharp)
-bool g_dof_done;            // applied this frame
-uint32_t g_dof_frames, g_dof_late_frames, g_dof_late_max, g_dof_told; // for the log
-
-void dof_apply()
-{
-    static IDirect3DPixelShader9 *ps;
-    static bool tried;
-    if (!tried) {
-        tried = true;
-        if (post_init()) ps = compile_ps(kDofPS, "dof", "ps_3_0");
-        if (!ps) logf("[d3d] depth of field not available");
-    }
-    if (!ps || !g_main_z || !g_backbuffer) return;
-    HostRT &bb = host_rt(g_backbuffer);
-    uint64_t zkey;
-    HostZ &hz = host_z(g_main_z, bb.xw, bb.xh, &zkey);
-    if (!bb.tex || !hz.tex) return;
-    IDirect3DTexture9 *copy = snapshot_of(bb.tex);
-    if (copy == bb.tex) return;
-    IDirect3DSurface9 *s = nullptr;
-    if (FAILED(bb.tex->GetSurfaceLevel(0, &s))) return;
-    float zn = *(const float *)(uintptr_t)xbe_va(0x004B2B6C), zf = *(const float *)(uintptr_t)xbe_va(0x004B2B70);
-    if (!(zn > 0.0f && zf > zn)) {
-        zn = 0.1f;
-        zf = 10000.0f;
-    }
-    const float c[8] = {1.0f / bb.w, 1.0f / bb.h, (float)bb.w, (float)bb.h, zn, zf, 5.0f * bb.h / 1080.0f, 0};
-    IDirect3DBaseTexture9 *t[2] = {copy, hz.tex};
-    post_pass(ps, t, 2, 0, s, bb.w, bb.h, c, 2);
-    s->Release();
-    if (!g_dof_frames++) logf("[d3d] depth of field: first at frame %u, after %u 3D draws (near %g, far %g)", g_frame_count.load() + 1, g_dof_3d, zn, zf);
-}
-
-// At each present: how often 3D draws came after the HUD had started (they are drawn sharp), then a new frame.
-void dof_frame_end()
-{
-    if (g_dof_done && g_dof_after) {
-        if (g_dof_late_frames++ < 3)
-            logf("[d3d] depth of field: %u of %u 3D draws came after it in frame %u", g_dof_after, g_dof_3d + g_dof_after,
-                 g_frame_count.load() + 1);
-        g_dof_late_max = std::max(g_dof_late_max, g_dof_after);
-    }
-    static uint32_t s_told_frames;
-    if (g_dof_frames && g_dof_frames % 900 == 0 && g_dof_frames != s_told_frames) {
-        s_told_frames = g_dof_frames;
-        logf("[d3d] depth of field: applied in %u frames, %u of them with up to %u 3D draws after it", g_dof_frames,
-             g_dof_late_frames, g_dof_late_max);
-    }
-    g_dof_3d = g_dof_after = 0;
-    g_dof_done = false;
 }
 
 // The ramp texture from the game's current gamma ramp (identity until the game has written one).
@@ -1126,23 +1043,6 @@ void __stdcall vblank_thread(void *)
 } // namespace
 
 bool rt_no_alpha() { return g_rt_no_alpha; } // draw.cpp: mask alpha writes
-
-// draw.cpp: a depth-tested draw on the back buffer (the 3D scene), and a screen-space draw on it (the HUD starts)
-bool dof_note_3d()
-{
-    if (!g_dof_done) {
-        g_dof_3d++;
-        return false;
-    }
-    return !g_dof_after++ && g_dof_told++ < 12; // the first such draw of a frame: worth naming in the log
-}
-
-void dof_before_2d()
-{
-    if (g_dof_done || g_dof_3d < 50) return; // not before a 3D scene (menus, loading pictures, the frame's backdrop)
-    g_dof_done = true;
-    dof_apply();
-}
 
 // draw.cpp begin_draw (and Clear): the bound target's contents change with this draw (see smoothed_rt)
 void note_target_written(uint32_t draw_serial)
@@ -1950,9 +1850,7 @@ uint32_t __stdcall D3DDevice_Swap(uint32_t Flags)
     perf::swap_begin();
     uint32_t now_vb = 0, missed_vb = 0;
     pace_swap(&now_vb, &missed_vb);
-    if (g_cfg.dof) dof_before_2d(); // a frame without a HUD
     { perf::Scope compose(perf::kCompose); present_backbuffer(); }
-    dof_frame_end();
     { perf::Scope menu(perf::kMenu);
     sm2prompt::draw();
     sm2web::draw();

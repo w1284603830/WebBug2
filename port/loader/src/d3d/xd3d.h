@@ -9,8 +9,6 @@
 namespace xd3d {
 
 void target_info(uint32_t *w, uint32_t *h, uint32_t *data, bool *back); // the bound render target (device.cpp)
-bool dof_note_3d();   // depth of field (device.cpp): a depth-tested draw on the back buffer; true: log where it came from
-void dof_before_2d(); // a screen-space draw on the back buffer: applies the depth of field once, after the 3D scene
 
 // ---- resources ----
 

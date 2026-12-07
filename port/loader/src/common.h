@@ -105,7 +105,6 @@ struct Config {
     bool aa = true;            // post-process anti-aliasing on the final picture (--no-aa; aa_method: FXAA or SMAA)
     int aa_method = 2;         // ini aa_method, --aa fxaa|smaa: 1 FXAA, 2 SMAA-style morphological (d3d/device.cpp)
     bool motion_blur = true;   // ini motion_blur, --no-motion-blur: the game's full-screen blur (off = game.ini flag 86)
-    bool dof = false;          // ini dof, --dof: depth of field before the HUD (d3d/device.cpp)
     bool info_only = false;    // print XBE info and exit
     bool force = false;        // run even if the XBE is not the build the address tables were made for
     bool mouse_look = false;

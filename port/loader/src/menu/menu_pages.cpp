@@ -1254,8 +1254,8 @@ void draw_message(Canvas &c, const MenuState &s, HitMap &hit)
     backdrop(c, 0.72f * a, u, false); // the game's own box is in the frozen picture: blurred and dimmed away
     const bool busy = s.msg_answers.empty();
     const float w = 820 * u, tw = w - 140 * u - (busy ? 48 * u : 0);
-    const float lines = std::max(1.0f, std::ceil(c.text_width(s.msg_text, 26 * u, 500) / tw));
-    const float th = lines * 26 * u * 1.5f;
+    // as paragraph() wraps it, line breaks included (the swing question has three paragraphs)
+    const float th = std::max(26 * u * 1.5f, c.paragraph_height(s.msg_text, tw, 26 * u, 500));
     const float h = std::max(250 * u, (s.msg_title.empty() ? 112 : 166) * u + th + (busy ? 0 : 92 * u));
     const float x = (W - w) / 2, y = (H - h) / 2 - 20 * u + (1 - a) * 20 * u;
     frame(c, x, y, w, h, 26 * u, u, 0.97f * a);
@@ -1291,151 +1291,171 @@ void draw_message(Canvas &c, const MenuState &s, HitMap &hit)
 }
 
 // ---------------------------------------------------------------- name entry
-// Layout in game units (the game's 640x480 picture); the canvas starts at (kNameX0, kNameY0), s.k pixels per unit.
-// The panel fills the inside of the game's own frame; the strip repaints the game's prompt bar where its legend was.
-// Colours of the bar measured on the game's frame (zh-Hans and World draw the same art).
-const uint32_t BAR_FILL = 0x0C101E, BAR_STEEL = 0x57617D, BAR_STEEL_DARK = 0x20283E, BAR_STEEL_SHADE = 0x2A3144,
-               BAR_BOTTOM = 0x1D253B, BAR_BOTTOM_EDGE = 0x121829;
-
-// a keycap like the game's prompt art: white face, dark lip; returns the right edge
-float name_key(Canvas &c, float x, float yc, const std::wstring &label, float k)
+// A page of its own over the whole frame (the game's keyboard, frame and backdrop are all under it): the title, the
+// name field, the game's 36 letter and digit keys in its own order, space and clear, then its two buttons, and the
+// keys at the bottom. The highlight is the game's selection with a controller and the key under the mouse otherwise.
+void page_backdrop(Canvas &c, float u)
 {
-    float px = 12.5f * k, w = std::max(24.5f * k, c.text_width(label, px, 600, Digits) + 12 * k);
-    float top = yc - 12.3f * k, face = 19.0f * k, lip = 4.2f * k;
-    c.round_rect(x, top, w, face + lip, 2.6f * k, rgb(0x394457), rgb(0x141923), 0.6f * k);
-    c.round_rect(x, top, w, face, 2.6f * k, rgb(0xF4F7FA), rgb(0xFDFDFE, 0), 0);
-    c.rect_vgrad(x + 1.2f * k, top + 1.2f * k, w - 2.4f * k, face - 2.4f * k, rgb(0xFDFDFE), rgb(0xE7EDF4));
-    c.text_mid(label, x + w / 2, top + face / 2, px, 600, rgb(0x1B1F27), Center, Digits);
-    return x + w;
+    const float W = (float)c.width(), H = (float)c.height();
+    c.rect_vgrad(0, 0, W, H, rgb(NAVY700), rgb(NAVY900));
+    c.rect_hgrad(0, 0, W * 0.55f, H, rgb(NAVY900, 0.6f), rgb(NAVY900, 0));
+    c.rect_vgrad(0, H - 260 * u, W, 260 * u, rgb(NAVY900, 0), rgb(NAVY900, 0.75f));
+    web(c, W + 60 * u, -80 * u, 980 * u, 1.62f, 3.12f, 9, 7, 0.06f, 1.1f * u);
+    web(c, -60 * u, H + 40 * u, 760 * u, -1.52f, -0.05f, 8, 6, 0.045f, 1.1f * u);
+}
+
+// a key: a dark cap with a steel rim, filled yellow when it is highlighted
+void name_key(Canvas &c, const Box &b, const std::wstring &label, bool on, bool enabled, float px, Family f, float u)
+{
+    auto shape = Canvas::chamfer(b.x, b.y, b.w, b.h, 9 * u, 0, 9 * u, 0);
+    if (on) {
+        c.fill_poly_vgrad(shape, b.y, b.y + b.h, rgb(0xFFE36B), rgb(YELLOW));
+        c.stroke_poly(shape, rgb(0xFFFFFF, 0.85f), 1.4f * u);
+    } else {
+        c.fill_poly_vgrad(shape, b.y, b.y + b.h, rgb(NAVY600, 0.95f), rgb(NAVY800, 0.95f));
+        c.stroke_poly(shape, rgb(enabled ? STEEL400 : STEEL500, enabled ? 0.8f : 0.4f), 1.2f * u);
+    }
+    c.text_mid(label, b.x + b.w / 2, b.y + b.h / 2, px, 700, rgb(on ? NAVY900 : enabled ? INK : MUTED), Center, f);
+}
+
+// a controller button as the game's legend has it (Xbox names: A B X Y as face buttons, the rest as shoulders)
+Glyph pad_glyph(const std::wstring &k)
+{
+    const bool face = k.size() == 1 && (k[0] == L'A' || k[0] == L'B' || k[0] == L'X' || k[0] == L'Y');
+    return Glyph{face ? 'p' : 's', k, 0};
 }
 
 void draw_name_page(Canvas &c, const NameState &s, NameHit &hit)
 {
-    const float k = s.k;
-    auto X = [&](float gx) { return (gx - kNameX0) * k + s.ox; };
-    auto Y = [&](float gy) { return (gy - kNameY0) * k + s.oy; };
+    const float W = (float)c.width(), H = (float)c.height();
+    const float u = std::min(c.u(), W / 1250.0f); // a window narrower than 4:3 shrinks the page to fit
+    page_backdrop(c, c.u());
+    const bool pause = s.from_pause();
+    const int on = s.pad ? s.grid_selection : s.hover; // what is highlighted
+    auto enabled = [&](int id) { return s.grid_mask == 0 || ((s.grid_mask >> id) & 1) != 0; };
 
-    // panel: the inside of the game's frame (its steel rim stays visible around it)
-    float px0 = X(80.5f), py0 = Y(101.5f), pw = X(559.5f) - px0, ph = Y(378.5f) - py0;
-    c.rect_vgrad(px0, py0, pw, ph, rgb(NAVY700), rgb(NAVY900));
-    web(c, px0 + pw, py0, 150 * k, 1.57f, 3.14f, 7, 5, 0.045f, 0.6f * k);
-    c.line(px0, py0 + 0.5f * k, px0 + pw, py0 + 0.5f * k, rgb(STEEL400, 0.25f), 0.6f * k);
+    const float cell = 70 * u, gap = 10 * u, grid_w = 12 * cell + 11 * gap;
+    const float pw = grid_w + 2 * 110 * u, ph = 820 * u;
+    const float px = (W - pw) / 2, py = std::max(24 * u, (H - ph) / 2 - 10 * u);
+    frame(c, px, py, pw, ph, 30 * u, u, 0.94f);
+    const float gx = (W - grid_w) / 2;
 
-    c.text_mid(TX(L"输入名称以开始新游戏", L"Enter a name to start a new game"), X(320), Y(s.pad ? 123.f : 154.f), 17 * k, 700, rgb(INK), Center);
+    // title
+    const float ty = py + 72 * u;
+    c.fill_poly(Canvas::slant(gx, ty - 17 * u, 9 * u, 34 * u, 4 * u), rgb(YELLOW));
+    c.text_mid(TX(L"\x8F93\x5165\x540D\x79F0\x4EE5\x5F00\x59CB\x65B0\x6E38\x620F", L"Enter a name to start a new game"), // 输入名称以开始新游戏
+               gx + 26 * u, ty, 34 * u, 800, rgb(INK));
 
-    // the text box
-    float fx = X(160), fy = Y(s.pad ? 139.f : 178.f), fw = X(480) - fx, fh = (s.pad ? 32.f : 40.f) * k;
-    c.round_rect(fx, fy, fw, fh, 3 * k, rgb(NAVY900), rgb(YELLOW, 0.95f), 1.3f * k);
-    float tx = fx + 12 * k, tyc = fy + fh / 2, tpx = 21 * k;
-    float text_w = 0;
+    // the name field
+    const float fx = gx, fy = py + 128 * u, fw = grid_w, fh = 84 * u;
+    auto field = Canvas::chamfer(fx, fy, fw, fh, 12 * u, 0, 12 * u, 0);
+    c.fill_poly(field, rgb(NAVY900, 0.95f));
+    c.stroke_poly(field, rgb(YELLOW, 0.95f), 1.8f * u);
+    const float tx = fx + 30 * u, tyc = fy + fh / 2, tpx = 44 * u;
     // the Latin face has no CJK glyphs (the Chinese default name)
     const Family face = std::all_of(s.text.begin(), s.text.end(), [](wchar_t ch) { return ch < 128; }) ? Digits : Sans;
-    if (s.selected && !s.text.empty()) {
-        // the game's default name: typing replaces it, so it is shown selected
+    float text_w = 0;
+    if (!s.text.empty()) {
         text_w = c.text_width(s.text, tpx, 600, face);
-        c.fill_rect(tx - 3 * k, tyc - 13 * k, text_w + 6 * k, 26 * k, rgb(YELLOW, 0.30f));
-        c.text_mid(s.text, tx, tyc, tpx, 600, rgb(INK), Left, face);
-    } else if (!s.text.empty()) {
-        text_w = c.text_width(s.text, tpx, 600, face);
+        // the game's untouched default: the next key replaces it, so it is shown selected
+        if (s.selected) c.fill_rect(tx - 6 * u, tyc - 28 * u, text_w + 12 * u, 56 * u, rgb(YELLOW, 0.30f));
         c.text_mid(s.text, tx, tyc, tpx, 600, rgb(INK), Left, face);
     }
-    // the caret is a separate quad (it blinks without redrawing this canvas)
-    hit.caret_x = kNameX0 + (tx + text_w + 1.5f * k - s.ox) / k;
-    hit.caret_y = kNameY0 + (tyc - 12 * k - s.oy) / k;
-    hit.caret_h = 24;
+    // the caret is a separate quad (it blinks without drawing this page again)
     hit.caret = !s.selected;
-    std::wstring count = std::to_wstring(s.length) + L" / " + std::to_wstring(s.limit);
+    hit.caret_x = tx + text_w + 3 * u;
+    hit.caret_y = tyc - 25 * u;
+    hit.caret_w = std::max(2.0f, 3 * u);
+    hit.caret_h = 50 * u;
     // bytes of the game's buffer: meaningless for a localized default name
     if (!s.selected)
-        c.text_mid(count, fx + fw - 12 * k, tyc, 11 * k, 500, rgb(s.length >= s.limit ? YELLOW : MUTED), Right, Digits);
+        c.text_mid(std::to_wstring(s.length) + L" / " + std::to_wstring(s.limit), fx + fw - 28 * u, tyc, 22 * u, 600,
+                   rgb(s.length >= s.limit ? YELLOW : MUTED), Right, Digits);
 
-    if (s.pad) {
-        const std::wstring cells = L"ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
-        auto cell = [&](int id,float gx,float gy,float gw,const std::wstring &label) {
-            const bool enabled=(s.grid_mask&(1ull<<id))!=0, active=enabled && id==s.grid_selection;
-            c.round_rect(X(gx),Y(gy),gw*k,23*k,2*k,rgb(active?YELLOW:NAVY800),rgb(active?YELLOW:STEEL500),.8f*k);
-            c.text_mid(label,X(gx+gw/2),Y(gy+11.5f),12*k,650,rgb(active?NAVY900:enabled?INK:MUTED),Center);
-        };
-        for (int i=0;i<36;++i) cell(i,136.f+(i%12)*31,181.f+(i/12)*28,28,std::wstring(1,cells[i]));
-        cell(36,136,268,89,TX(L"空格",L"Space"));
-        cell(37,229,268,89,TX(L"清空",L"Clear"));
-        cell(38,136,311,214,TX(L"不保存直接继续",L"Continue without saving"));
-        cell(39,356,311,148,TX(L"确定",L"Start"));
-        hit.caret=false;
-    } else {
-    // the line under the box: what can be typed, or why a key did nothing
+    // the line under the field: what can be typed, or why a key did nothing
     std::wstring note;
     uint32_t note_c = MUTED;
-    switch (s.notice) {
-    case 1: note = TX(L"\x540D\x79F0\x53EA\x80FD\x7528\x82F1\x6587\x5B57\x6BCD\x3001\x6570\x5B57\x548C\x7A7A\x683C", L"Names use letters A-Z, digits and spaces"); note_c = RED; break; // 名称只能用英文字母、数字和空格
-    case 2: note = TX(L"\x540D\x79F0\x6700\x591A 10 \x4E2A\x5B57", L"A name has at most 10 characters"); note_c = YELLOW; break; // 名称最多 10 个字
-    default:
-        if (s.selected) // 打字即可替换默认名称：英文字母、数字、空格
-            note = TX(L"\x6253\x5B57\x5373\x53EF\x66FF\x6362\x9ED8\x8BA4\x540D\x79F0\xFF1A\x82F1\x6587\x5B57\x6BCD\x3001\x6570\x5B57\x3001\x7A7A\x683C",
-                      L"Type to replace it: letters A-Z, digits and spaces");
-        else if (s.length) // 直接打字：英文字母、数字、空格
-            note = TX(L"\x76F4\x63A5\x6253\x5B57\xFF1A\x82F1\x6587\x5B57\x6BCD\x3001\x6570\x5B57\x3001\x7A7A\x683C", L"Type letters A-Z, digits and spaces");
-        else // 请先输入名称
-            note = TX(L"\x8BF7\x5148\x8F93\x5165\x540D\x79F0", L"Type a name first");
-        break;
+    if (s.notice == 1) {
+        note = TX(L"\x540D\x79F0\x53EA\x80FD\x7528\x82F1\x6587\x5B57\x6BCD\x3001\x6570\x5B57\x548C\x7A7A\x683C", L"Names use letters A-Z, digits and spaces"); // 名称只能用英文字母、数字和空格
+        note_c = RED;
+    } else if (s.notice == 2 || (!s.selected && s.length >= s.limit)) {
+        note = TX(L"\x540D\x79F0\x6700\x591A 10 \x4E2A\x5B57", L"A name has at most 10 characters"); // 名称最多 10 个字
+        note_c = YELLOW;
+    } else if (s.selected) {
+        note = s.pad ? TX(L"\x8F93\x5165\x5373\x53EF\x66FF\x6362\x9ED8\x8BA4\x540D\x79F0", L"Type to replace the default name") // 输入即可替换默认名称
+                     : TX(L"\x6253\x5B57\x5373\x53EF\x66FF\x6362\x9ED8\x8BA4\x540D\x79F0\xFF1A\x82F1\x6587\x5B57\x6BCD\x3001\x6570\x5B57\x3001\x7A7A\x683C",
+                          L"Type to replace it: letters A-Z, digits and spaces"); // 打字即可替换默认名称：英文字母、数字、空格
+    } else if (!s.length) {
+        note = TX(L"\x8BF7\x5148\x8F93\x5165\x540D\x79F0", L"Type a name first"); // 请先输入名称
+    } else if (!s.pad) {
+        note = TX(L"\x76F4\x63A5\x6253\x5B57\xFF1A\x82F1\x6587\x5B57\x6BCD\x3001\x6570\x5B57\x3001\x7A7A\x683C", L"Type letters A-Z, digits and spaces"); // 直接打字：英文字母、数字、空格
     }
-    c.text_mid(note, fx + 2 * k, Y(231), 10.5f * k, 500, rgb(note_c), Left);
+    if (!note.empty()) c.text_mid(note, fx + 4 * u, fy + fh + 32 * u, 20 * u, 500, rgb(note_c), Left);
 
-    // buttons: start (filled, off while the name is empty) and continue without saving
-    float by = Y(254), bh = 34 * k;
-    const std::wstring start = TX(L"\x786E\x5B9A\xFF0C\x5F00\x59CB\x6E38\x620F", L"Start"); // 确定，开始游戏
-    const std::wstring nosave = TX(L"\x4E0D\x4FDD\x5B58\x76F4\x63A5\x7EE7\x7EED", L"Continue without saving"); // 不保存直接继续
-    float b1w = std::max(132 * k, c.text_width(start, 13 * k, 700) + 36 * k);
-    float b2w = std::max(132 * k, c.text_width(nosave, 13 * k, 700) + 36 * k), gap = 16 * k;
-    float b1x = X(320) - (b1w + gap + b2w) / 2, b2x = b1x + b1w + gap;
-    auto b1 = Canvas::chamfer(b1x, by, b1w, bh, 7 * k, 0, 7 * k, 0);
-    auto b2 = Canvas::chamfer(b2x, by, b2w, bh, 7 * k, 0, 7 * k, 0);
-    bool can_start = s.length > 0;
-    if (!can_start) {
-        c.fill_poly(b1, rgb(NAVY600, 0.9f));
-        c.stroke_poly(b1, rgb(STEEL500, 0.8f), 1.0f * k);
-    } else if (s.hover == 0) {
-        c.fill_poly_vgrad(b1, by, by + bh, rgb(0xFFE36B), rgb(YELLOW));
-        c.stroke_poly(b1, rgb(0xFFFFFF, 0.85f), 1.2f * k);
+    // the keys, in the game's order (A-Z, 1-9, 0)
+    const wchar_t *const keys = L"ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+    const float ky = py + 286 * u, kh = 64 * u;
+    for (int i = 0; i < 36; i++) {
+        Box b{gx + (i % 12) * (cell + gap), ky + (i / 12) * (kh + gap), cell, kh};
+        name_key(c, b, std::wstring(1, keys[i]), on == i && enabled(i), enabled(i), 28 * u, Digits, u);
+        hit.cells[i] = b;
+    }
+    const float ry = ky + 3 * (kh + gap);
+    const Box space{gx, ry, 8 * cell + 7 * gap, kh}, clear{gx + 8 * (cell + gap), ry, 4 * cell + 3 * gap, kh};
+    name_key(c, space, TX(L"\x7A7A\x683C", L"Space"), on == 36 && enabled(36), enabled(36), 22 * u, Sans, u); // 空格
+    name_key(c, clear, TX(L"\x6E05\x7A7A", L"Clear"), on == 37 && enabled(37), enabled(37), 22 * u, Sans, u); // 清空
+    hit.cells[36] = space;
+    hit.cells[37] = clear;
+
+    // the page's two buttons: no save / cancel on the left, start on the right (yellow; off while the name is empty).
+    // Filled only when highlighted, like the keys: the fill always shows where A (or a click) goes.
+    const float by = ry + kh + 40 * u, bw = 6 * cell + 5 * gap;
+    const int second = pause ? kNameCancel : kNameNoSave;
+    const Box left{gx, by, bw, kh}, right{gx + 6 * (cell + gap), by, bw, kh};
+    {
+        auto shape = Canvas::chamfer(left.x, left.y, left.w, left.h, 12 * u, 0, 12 * u, 0);
+        const bool hl = on == second && enabled(second);
+        if (hl) c.fill_poly(shape, rgb(YELLOW, 0.16f));
+        c.stroke_poly(shape, hl ? rgb(YELLOW) : rgb(STEEL300, 0.75f), (hl ? 2.0f : 1.4f) * u);
+        c.text_mid(pause ? TX(L"\x53D6\x6D88", L"Cancel") : TX(L"\x4E0D\x4FDD\x5B58\x76F4\x63A5\x7EE7\x7EED", L"Continue without saving"), // 取消 / 不保存直接继续
+                   left.x + left.w / 2, left.y + left.h / 2, 22 * u, 700, rgb(hl ? YELLOW : STEEL200), Center);
+        hit.cells[second] = left;
+    }
+    {
+        auto shape = Canvas::chamfer(right.x, right.y, right.w, right.h, 12 * u, 0, 12 * u, 0);
+        const bool can = s.length > 0 && enabled(kNameStart), hl = can && on == kNameStart;
+        if (!can) {
+            c.fill_poly(shape, rgb(NAVY600, 0.9f));
+            c.stroke_poly(shape, rgb(STEEL500, 0.8f), 1.2f * u);
+        } else if (hl) {
+            c.stroke_poly(Canvas::chamfer(right.x - 5 * u, right.y - 5 * u, right.w + 10 * u, right.h + 10 * u, 15 * u, 0, 15 * u, 0),
+                          rgb(YELLOW, 0.55f), 1.6f * u);
+            c.fill_poly_vgrad(shape, right.y, right.y + right.h, rgb(0xFFE36B), rgb(YELLOW));
+            c.stroke_poly(shape, rgb(0xFFFFFF, 0.85f), 1.6f * u);
+        } else {
+            c.fill_poly(shape, rgb(YELLOW, 0.12f));
+            c.stroke_poly(shape, rgb(YELLOW, 0.9f), 1.6f * u);
+        }
+        c.text_mid(TX(L"\x786E\x5B9A\xFF0C\x5F00\x59CB\x6E38\x620F", L"Start"), right.x + right.w / 2, right.y + right.h / 2, 22 * u, 700, // 确定，开始游戏
+                   rgb(!can ? MUTED : hl ? NAVY900 : YELLOW), Center);
+        hit.cells[kNameStart] = right;
+    }
+
+    // keys
+    const float ly = py + ph - 62 * u;
+    c.line(px + 40 * u, ly - 44 * u, px + pw - 40 * u, ly - 44 * u, rgb(STEEL400, 0.22f), 1.0f * u);
+    float hx = gx;
+    if (s.pad && s.pad_keys.size() == 4) {
+        hx = hint(c, hx, ly, {{'k', TX(L"\x5341\x5B57\x952E", L"D-pad"), 0}}, TX(L"\x79FB\x52A8", L"Move"), u); // 十字键 移动
+        hx = hint(c, hx, ly, {pad_glyph(s.pad_keys[0])}, TX(L"\x8F93\x5165", L"Select"), u);             // 输入
+        hx = hint(c, hx, ly, {pad_glyph(s.pad_keys[1])}, TX(L"\x5220\x9664", L"Delete"), u);             // 删除
+        hx = hint(c, hx, ly, {pad_glyph(s.pad_keys[2])}, TX(L"\x786E\x5B9A", L"Start"), u);              // 确定
+        if (s.back) hint(c, hx, ly, {pad_glyph(s.pad_keys[3])}, TX(L"\x8FD4\x56DE", L"Back"), u);        // 返回
     } else {
-        c.fill_poly_vgrad(b1, by, by + bh, rgb(YELLOW), rgb(YELLOW2));
-    }
-    c.text_mid(start, b1x + b1w / 2, by + bh / 2, 13 * k, 700,
-               can_start ? rgb(NAVY900) : rgb(MUTED), Center);
-    if (s.hover == 1) c.fill_poly(b2, rgb(YELLOW, 0.16f));
-    c.stroke_poly(b2, s.hover == 1 ? rgb(YELLOW) : rgb(STEEL300, 0.75f), 1.1f * k);
-    c.text_mid(nosave, b2x + b2w / 2, by + bh / 2, 13 * k, 700, rgb(YELLOW), Center);
-    hit.ok = Box{kNameX0 + (b1x - s.ox) / k, 254, b1w / k, 34};
-    hit.nosave = Box{kNameX0 + (b2x - s.ox) / k, 254, b2w / k, 34};
-    hit.ok_enabled = can_start;
-
-    }
-
-    // the prompt bar: repaint its inside, top steel rule and bottom rule over the game's legend
-    float l = X(s.bar_l - 4), r = X(s.bar_r + 4), fe = 10 * k;
-    struct Band { float y0, y1; uint32_t c; };
-    const Band bands[] = {{410.4f, 411.0f, BAR_STEEL_DARK}, {411.0f, 415.8f, BAR_STEEL}, {415.8f, 416.3f, BAR_STEEL_SHADE},
-                          {416.3f, 434.8f, BAR_FILL}, {434.8f, 435.2f, 0x0E1321}, {435.2f, 438.9f, BAR_BOTTOM},
-                          {438.9f, 439.6f, BAR_BOTTOM_EDGE}};
-    for (const Band &b : bands) {
-        float y0 = Y(b.y0), h = Y(b.y1) - y0;
-        c.fill_rect(l, y0, r - l, h, rgb(b.c));
-        c.rect_hgrad(l - fe, y0, fe, h, rgb(b.c, 0), rgb(b.c));
-        c.rect_hgrad(r, y0, fe, h, rgb(b.c), rgb(b.c, 0));
-    }
-    // this page's own legend
-    struct Item { std::wstring key, label; };
-    std::vector<Item> items;
-    if (s.pad && s.pad_keys.size()==3) items={{s.pad_keys[0],TX(L"输入",L"Select")},{s.pad_keys[1],TX(L"删除",L"Delete")},{s.pad_keys[2],TX(L"确定",L"Start")}};
-    else items={{L"Enter",TX(L"确定",L"Start")},{L"Backspace",TX(L"删除",L"Delete")}};
-    float lpx = 13.5f * k, total = 0;
-    for (const Item &it : items)
-        total += std::max(24.5f * k, c.text_width(it.key, 12.5f * k, 600, Digits) + 12 * k) + 4 * k +
-                 c.text_width(it.label, lpx, 500) + 14 * k;
-    float lx = X(320) - (total - 14 * k) / 2, lyc = Y(424.3f);
-    for (const Item &it : items) {
-        lx = name_key(c, lx, lyc, it.key, k) + 4 * k;
-        lx += c.text_mid(it.label, lx, Y(425.5f), lpx, 500, rgb(0x8C95AB), Left) + 14 * k;
+        hx = hint(c, hx, ly, {{'m', L"", 0}}, TX(L"\x9009\x62E9", L"Select"), u);                        // 选择
+        hx = hint(c, hx, ly, {{'k', L"Enter", 0}}, TX(L"\x786E\x5B9A", L"Start"), u);                    // 确定
+        hx = hint(c, hx, ly, {{'k', L"Backspace", 0}}, TX(L"\x5220\x9664", L"Delete"), u);               // 删除
+        if (s.back) hint(c, hx, ly, {{'k', L"Esc", 0}, {'m', L"", 1}}, TX(L"\x8FD4\x56DE", L"Back"), u); // 返回
     }
 }
 
@@ -1469,9 +1489,19 @@ void draw_cursor(Canvas &c, float x, float y, float u) { cursor(c, x, y, u); }
 void draw_name(Canvas &c, const NameState &s, NameHit &hit)
 {
     g_en = s.english;
+    g_ps = s.ps;
     c.begin();
     c.clear(rgb(0, 0));
     draw_name_page(c, s, hit);
+    c.end();
+    g_ps = false;
+}
+
+void draw_page_backdrop(Canvas &c)
+{
+    c.begin();
+    c.clear(rgb(0, 0));
+    page_backdrop(c, c.u());
     c.end();
 }
 

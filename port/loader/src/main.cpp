@@ -67,7 +67,7 @@ void usage()
            "  --gamma G         output gamma after the game's ramp (default 1.0; >1 brighter)\n"
            "  --gain K          output gain after the game's gamma ramp (default 1.0)\n"
            "  --no-aa           no anti-aliasing; --aa smaa|fxaa: the method (default smaa)\n"
-           "  --no-motion-blur  without the game's full-screen motion blur; --dof: depth of field (default off)\n"
+           "  --no-motion-blur  without the game's full-screen motion blur\n"
            "  --fps-overlay     frame rate in the picture's corner (ini fps_overlay; F12 saves a screenshot)\n"
            "  --hud-edge F --hud-scale F --hud-show 0|1   16:9 HUD position (0..1), size (0.7..1.3), visibility\n"
            "  --cam-framing original|raised|shoulder   follow camera framing (default raised)\n"
@@ -270,8 +270,6 @@ bool parse_args()
         }
         else if (a == L"--no-motion-blur") { g_cfg.motion_blur = false; settings_mark_cli("motion_blur"); }
         else if (a == L"--motion-blur") { g_cfg.motion_blur = true; settings_mark_cli("motion_blur"); }
-        else if (a == L"--dof") { g_cfg.dof = true; settings_mark_cli("dof"); }
-        else if (a == L"--no-dof") { g_cfg.dof = false; settings_mark_cli("dof"); }
         else if (a == L"--fps-overlay") { g_cfg.fps_overlay = true; settings_mark_cli("fps_overlay"); }
         else if (a == L"--no-seamfill") { g_cfg.seam_fill = false; settings_mark_cli("seamfill"); }
         else if (a == L"--anisotropy") {

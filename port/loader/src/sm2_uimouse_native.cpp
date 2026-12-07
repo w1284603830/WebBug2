@@ -528,10 +528,21 @@ bool name(const Page &p,Name &out)
         return true;
     } __except(EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
-void name_continue(const Page &p)
+static Front read_front()
 {
-    if (!p.name_box()) return;
-    confirm(p,{Kind::Row,38,0,0,0,0}); // 0x20E290 case 38: the FE's page 2, the no-save confirmation
+    Front f;
+    Obj fe=at<Obj>(0x4F6AE4);
+    if (!fe || at<Obj>(fe)!=front_vt) return f;
+    f.state=at<int>(fe,76);
+    f.id=at<int>(fe,24);
+    Obj pages=obj(fe,16);
+    if (pages && f.id>=0 && f.id<4 && obj(pages,4*f.id)) f.vt=at<Obj>(obj(pages,4*f.id));
+    return f;
+}
+Front front()
+{
+    __try { return read_front(); }
+    __except(EXCEPTION_EXECUTE_HANDLER) { return {}; }
 }
 void trace(const Page &p,unsigned frame)
 {

@@ -29,7 +29,7 @@
 </tr>
 <tr>
 <td><img src="docs/images/zh/menu-result.jpg" alt="任务结算"><br><sub>任务结算</sub></td>
-<td><img src="docs/images/zh/menu-name-entry.jpg" alt="起名"><br><sub>开新游戏时用键盘直接输入名字</sub></td>
+<td><img src="docs/images/zh/menu-name-entry.jpg" alt="起名"><br><sub>开新游戏的起名页：键盘直接打字，鼠标、手柄也能点选</sub></td>
 </tr>
 <tr>
 <td><img src="docs/images/zh/subtitles.jpg" alt="中文字幕"><br><sub>中文字幕（半透明底框）</sub></td>
@@ -72,13 +72,13 @@
 |---|---|---|
 | 帧率 | 约 30 帧 | 30 或 60 帧（游戏代码自带的 60 帧模式，不插帧） |
 | 画面比例 | 4:3；宽屏模式沿用 4:3 的水平视野，等于把画面上下裁掉 | 4:3 或 16:9；16:9 看得更宽（Hor+），视野 75–110° 可调，HUD 重新摆放 |
-| 分辨率与画质 | 640×480 | 任意窗口大小，内部渲染分辨率另设；SMAA／FXAA、各向异性过滤、可选景深 |
+| 分辨率与画质 | 640×480 | 任意窗口大小，内部渲染分辨率另设；SMAA／FXAA、各向异性过滤 |
 | 镜头 | 右摇杆；固定构图 | 鼠标镜头；原版、抬高、越肩三种构图，距离可调；屏幕准星 |
 | 出丝与出招 | 游戏自己选方向 | 可以沿准星射网；鼠标镜头下出拳、出网转向准星 |
 | 操作 | Xbox 手柄 | 键盘鼠标（现代默认键位）、Xbox 手柄、PlayStation／Switch 等手柄；游戏内改键 |
 | 按键提示 | 只有 Xbox 手柄图示 | 按你实际的键位和设备显示键盘、鼠标、Xbox 或 PlayStation 图示 |
 | 菜单 | 原版菜单 | 重新绘制标题、暂停、选项、进度、存读档、商店、结算、教学卡、读取画面；流程仍由原版处理 |
-| 起名 | 用手柄逐个选字母 | 键盘直接打字 |
+| 起名 | 用手柄逐个选字母 | 重新绘制的起名页：键盘直接打字，鼠标或手柄点选 |
 | 字幕 | 没有 | 过场与剧情对话的中文字幕约 2300 句，样式可调 |
 | 中文 | 没有 | 简体中文界面 1103 条，可与 English 切换 |
 | 读取 | — | 快速读取：开机到可操作约 10 秒 → 约 5 秒（后台测试） |
@@ -92,7 +92,6 @@
 - **分辨率**：输出分辨率就是窗口或全屏的大小；内部渲染分辨率另外设置（按 480 行的倍数，最高 8 倍）。所有渲染目标一起放大，阴影也跟着变清楚。
 - **抗锯齿（新增）**：SMAA（默认）与 FXAA，都是本项目按公开方法自己写的着色器。SMAA 只改约 8% 的像素，HUD 和细节较清楚；FXAA 会把树叶和灯光一起抹软。游戏把深度缓冲当纹理读，Direct3D 9 读不了多重采样的深度，所以没有 MSAA。
 - **各向异性过滤（新增）**：关、2×、4×、8×、16×，斜看的地面和墙面更清楚。
-- **景深（新增，默认关）**：在画 HUD 之前，用深度缓冲对焦画面中央附近最近的物体（3–150 米），只把远处稍微模糊（1080 行时最多约 5 像素）；近处不会渗进背景，HUD 保持清楚。
 - **运动模糊**：游戏自己的全屏运动模糊会把上一帧半透明叠回画面。早期的移植把本帧当成上一帧，等于没有拖影；现在有独立的前缓冲，效果和原版一样，也可以关掉。
 - **亮度**：独立的 gamma 调整。
 
@@ -132,7 +131,7 @@
 - **进度**：任务清单与完成度、游戏统计、三个存档位。覆盖存档前会确认，存档仍由原版的存档系统写入。
 - **商店**：商品图示取自游戏当下正在画的纹理；较长的中文名分两行排；点数、已购买、点数不足的状态照原版。
 - **结算、竞速、失败、是／否、提示框**：重新排版。竞速追平纪录时显示红色「新纪录！」；按键提示只列出当下真的能按的键。
-- **起名**：开新游戏时用键盘直接输入名字（英文字母、数字、空格，最多 10 个字），显示已输入的字数，输入法自动关掉。输入仍逐键交给原版处理，原版的秘籍名字照样有效。
+- **起名**：开机开新游戏和存档页的「新游戏」都换成重新绘制的整页起名页。键盘直接输入名字（英文字母、数字、空格，最多 10 个字），显示已输入的字数，输入法自动关掉；鼠标点字母和按钮，手柄照原版用十字键选字母。输入仍逐键交给原版处理，原版的秘籍名字照样有效。从标题按开始以后，原版前端换页时的背景也换成移植的背景。
 - **教学卡与读取画面**：教学卡按原版的段落重新排版，行内的按键图示跟着键位变化；读取画面重画，显示地区名称。
 - **全屏地图**：保留原版的 3D 城市，重新排列分类、罗盘、时间和操作栏；16:9 下任务图示与实际位置的误差在 1 像素以内。
 
@@ -158,7 +157,7 @@
 - **屋顶中线的阴影断开**：模板阴影按 2×1 布局合成，同上。
 - **楼面檐口的阴影断裂与闪烁**：还原游戏设定的深度偏移（ZBias）。
 - **16:9 下教学关卡的目的地光团偏离**：同属采样布局问题，已修正。
-- **海岸缺口**：抬高的镜头和 16:9 看得到原版看不到的地方，海岸边会露出黑色缝隙；沿曼哈顿海岸 56 条边用游戏原有的海面补上。
+- **海岸缺口**：抬高的镜头和 16:9 看得到原版看不到的地方，海岸边会露出黑色缝隙；沿曼哈顿海岸 56 条边用游戏原有的海面补上，海面下方再铺一整层同材质的底面，其余街口望出去也不再露黑。
 
 ### 启动器
 
@@ -282,7 +281,7 @@ WebBug2 is a native Windows port of the original Xbox **Spider-Man 2** (Treyarch
 </tr>
 <tr>
 <td><img src="docs/images/en/menu-result.jpg" alt="Mission results"><br><sub>Mission results</sub></td>
-<td><img src="docs/images/en/menu-name-entry.jpg" alt="Name entry"><br><sub>Typing a name for a new game</sub></td>
+<td><img src="docs/images/en/menu-name-entry.jpg" alt="Name entry"><br><sub>The name page of a new game: type, click or use the pad</sub></td>
 </tr>
 <tr>
 <td><img src="docs/images/zh/subtitles.jpg" alt="Chinese subtitles"><br><sub>Subtitles (Simplified Chinese version), translucent box</sub></td>
@@ -325,13 +324,13 @@ The port runs the original game code: levels, story, missions, combat numbers an
 |---|---|---|
 | Frame rate | About 30 fps | 30 or 60 fps (the game's own 60 fps mode, no interpolation) |
 | Aspect ratio | 4:3; its widescreen mode keeps the 4:3 horizontal view and crops top and bottom | 4:3 or 16:9; 16:9 shows more (Hor+), field of view 75–110°, HUD repositioned |
-| Resolution and quality | 640×480 | Any window size, separate internal resolution; SMAA/FXAA, anisotropic filtering, optional depth of field |
+| Resolution and quality | 640×480 | Any window size, separate internal resolution; SMAA/FXAA, anisotropic filtering |
 | Camera | Right stick; fixed framing | Mouse camera; original, raised and over-the-shoulder framing, adjustable distance; on-screen crosshair |
 | Webs and attacks | The game picks the direction | Webs can follow the crosshair; with the mouse camera, punches and webs turn toward it |
 | Controls | Xbox controller | Keyboard and mouse (modern default layout), Xbox controllers, PlayStation/Switch and other controllers; in-game rebinding |
 | Button prompts | Xbox controller pictures only | Keyboard, mouse, Xbox or PlayStation pictures that match your actual bindings and device |
 | Menus | Original menus | Redrawn title, pause, options, progress, save/load, shop, results, tutorial cards and loading screen; the original game still runs the flow |
-| Naming a save | Picking letters one by one with the pad | Typing on the keyboard |
+| Naming a save | Picking letters one by one with the pad | A redrawn name page: type on the keyboard, or pick with the mouse or pad |
 | Subtitles | None | About 2,300 Chinese subtitle lines for cutscenes and story dialogue, with adjustable style |
 | Chinese | None | 1,103 Simplified Chinese interface strings; switchable with English |
 | Loading | — | Fast loading: about 10 s → about 5 s from start-up to the first playable frame (background tests) |
@@ -345,7 +344,6 @@ The port runs the original game code: levels, story, missions, combat numbers an
 - **Resolution.** The output resolution is the window or full-screen size. The internal resolution is set separately (multiples of 480 lines, up to 8×). Every render target is scaled with it, so shadows get sharper too.
 - **Anti-aliasing (new).** SMAA (the default) and FXAA, both shaders written for this project from the published methods. SMAA changes only about 8% of the pixels and keeps the HUD and fine detail sharp; FXAA softens foliage and lights as well. The game reads its depth buffer as a texture, and Direct3D 9 cannot read multisampled depth, so MSAA is not possible.
 - **Anisotropic filtering (new).** Off, 2×, 4×, 8× or 16×, for sharper ground and walls at an angle.
-- **Depth of field (new, off by default).** Applied before the HUD is drawn. It focuses on the nearest object close to the centre of the screen (3–150 m) and softens only the far distance (at most about 5 pixels at 1080 lines). Near objects do not bleed into the background, and the HUD stays sharp.
 - **Motion blur.** The game's full-screen motion blur blends the previous frame back over the picture. An earlier version of the port handed it the current frame instead, so there was no trail. The port now keeps a separate front buffer, the effect matches the original, and it can be turned off.
 - **Brightness.** A separate gamma control.
 
@@ -385,7 +383,7 @@ The port replaces how the menus look and how you operate them. Choices, buttons 
 - **Progress.** Mission list and completion, game statistics, and three save slots. Overwriting a save asks first; saves are still written by the original save system.
 - **Shop.** Item pictures come from the textures the game is drawing at that moment. Long Chinese names wrap onto two lines. Points, bought and not-enough-points states follow the original.
 - **Results, races, failure, yes/no and message boxes.** New layouts. Tying a race record shows a red "New record!" banner, and button prompts list only the buttons that actually work at that moment.
-- **Naming.** When starting a new game you type the name on the keyboard (letters, digits and spaces, up to 10 characters), with a character count; the input method editor is switched off. Each key is still passed to the original code, so the game's cheat names keep working.
+- **Naming.** A new game from the title and New game on the save page both open a redrawn, full-screen name page. Type the name on the keyboard (letters, digits and spaces, up to 10 characters), with a character count; the input method editor is switched off. The mouse clicks letters and buttons, and a controller picks letters with the D-pad as in the original. Each key is still passed to the original code, so the game's cheat names keep working. After Start on the title, the backdrop the original front end shows between its pages is replaced with the port's.
 - **Tutorial cards and loading screen.** Tutorial cards are laid out again from the original paragraphs, with inline button pictures that follow your bindings. The loading screen is redrawn and shows the district name.
 - **Full-screen map.** The original 3D city stays; categories, compass, time and the control bar are rearranged. In 16:9, mission icons sit within 1 pixel of their true positions.
 
@@ -411,7 +409,7 @@ These were mistakes in the earlier port layer (Direct3D 8 → 9), or problems th
 - **Shadows cut off at the middle of the screen on rooftops.** The stencil shadows are composited in the 2×1 layout, as above.
 - **Broken and flickering shadows on building cornices.** The game's depth bias (ZBias) settings are now honoured.
 - **The destination marker in the tutorial drifting away in 16:9.** The same sample layout problem; fixed.
-- **Gaps in the coastline.** The raised camera and 16:9 show places the original never shows, and black gaps appeared along the shore. All 56 edges of the Manhattan coastline are now covered with the game's own sea surface.
+- **Gaps in the coastline.** The raised camera and 16:9 show places the original never shows, and black gaps appeared along the shore. All 56 edges of the Manhattan coastline are now covered with the game's own sea surface, and a floor of the same sea lies under the whole ocean, so the other street ends no longer show black either.
 
 **Launcher**
 

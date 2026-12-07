@@ -48,7 +48,7 @@
 #include <vector>
 
 #ifndef SM2_VERSION_W
-#define SM2_VERSION_W L"0.4.1"
+#define SM2_VERSION_W L"0.4.2"
 #endif
 
 namespace {
@@ -74,7 +74,7 @@ struct Settings {
     bool widescreen = false;
     bool fullscreen = false, aa = true, seam_fill = true, effects_native = false;
     int aa_method = 2;         // 1 FXAA, 2 SMAA
-    bool motion_blur = true, dof = false;
+    bool motion_blur = true;
     int anisotropy = 8;
     bool fps60 = false;        // the game's own 60 fps mode
     bool fast_loading = true;  // the stream thread wakes on read completion
@@ -856,7 +856,6 @@ std::vector<Row> make_rows(int page)
             },
             [](int i) { g_set.anisotropy = sm2ini::kAnisotropy[i]; changed(); });
         toggle(53, T(L"运动模糊", L"Motion blur"), T(L"游戏自带的全屏运动模糊", L"The game's own full-screen motion blur"), T(L"高速移动和部分剧情时出现的全屏运动模糊。开＝原版。", L"Full-screen blur at high speed and in some cutscenes. On = original."), &g_set.motion_blur);
-        toggle(54, T(L"景深", L"Depth of field"), T(L"远处稍微模糊", L"Slight blur in the distance"), T(L"对焦在画面中央，远处稍微模糊；HUD 不受影响。原版没有这个效果。", L"Focuses on the centre of the screen and blurs the distance slightly; the HUD is not affected. Not in the original."), &g_set.dof);
         toggle(63, T(L"显示帧率", L"Show frame rate"), T(L"画面左上角显示 FPS 与帧时间", L"FPS and frame time in the top-left corner"), T(L"每半秒更新一次：每秒画面数与平均每帧毫秒数。截图（F12）里不会出现。", L"Updates every half second: frames per second and average milliseconds per frame. Not in screenshots (F12)."),
                &g_set.fps_overlay);
         break;

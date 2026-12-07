@@ -121,7 +121,7 @@ template <class S> bool parse(S &s, const std::string &k, const char *val)
         if (!strcmp(val, "fxaa") || !strcmp(val, "smaa")) s.aa_method = !strcmp(val, "smaa") ? 2 : 1;
     }
     else if (k == "motion_blur") s.motion_blur = v != 0;
-    else if (k == "dof") s.dof = v != 0;
+    else if (k == "dof") {} // retired 2026-12-07 (the depth of field was removed): the old line goes on the next save
     else if (k == "seamfill") s.seam_fill = v != 0;
     else if (k == "effectsnative") s.effects_native = v != 0;
     else if (k == "anisotropy") s.anisotropy = snap_anisotropy(atoi(val));
@@ -201,9 +201,8 @@ template <class S> void write(FILE *f, const S &s, int window_w, int window_h, b
             s.seam_fill ? 1 : 0, s.effects_native ? 1 : 0);
     fprintf(f, "# anti-aliasing method when aa = 1: smaa (sharper edges, text stays crisp) or fxaa\n");
     if (persist("aa_method")) fprintf(f, "aa_method = %s\n", s.aa_method == 1 ? "fxaa" : "smaa");
-    fprintf(f, "# motion_blur: the game's own full-screen blur (1 = as the original); dof: depth of field (0 = off, as the original)\n");
+    fprintf(f, "# motion_blur: the game's own full-screen blur (1 = as the original)\n");
     if (persist("motion_blur")) fprintf(f, "motion_blur = %d\n", s.motion_blur ? 1 : 0);
-    if (persist("dof")) fprintf(f, "dof = %d\n", s.dof ? 1 : 0);
     fprintf(f, "# anisotropic filtering of the game's textures (less shimmer on ground and walls seen at a slant): 0 = off, 2, 4, 8, 16\n");
     fprintf(f, "anisotropy = %d\n", s.anisotropy);
     fprintf(f, "# 1 = the game's own 60 fps mode (59.94 Hz frame lock; the game steps by the clock), 0 = the original 30\n");

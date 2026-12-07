@@ -641,11 +641,6 @@ std::vector<Tab> build_tabs(Menu &m)
                                   L"The game's own full-screen motion blur (at high speed and in some story scenes). On = the original."),
                                 // 游戏自带的全屏运动模糊（高速移动和部分剧情时出现）。开＝原版。
                                 &g_cfg.motion_blur, d.motion_blur));
-        t.opts.push_back(toggle(T(L"\x666F\x6DF1", L"Depth of field"), // 景深
-                                T(L"\x5BF9\x7126\x5728\x753B\x9762\x4E2D\x592E\xFF0C\x8FDC\x5904\x7A0D\x5FAE\x6A21\x7CCA\xFF1B" L"HUD \x4E0D\x53D7\x5F71\x54CD\x3002\x539F\x7248\x6CA1\x6709\x3002",
-                                  L"Focus at the centre of the picture, the distance slightly blurred; the HUD stays sharp. Not in the original."),
-                                // 对焦在画面中央，远处稍微模糊；HUD 不受影响。原版没有。
-                                &g_cfg.dof, d.dof));
         t.opts.push_back(choice(
             T(L"\x5404\x5411\x5F02\x6027\x8FC7\x6EE4", L"Anisotropic filtering"), // 各向异性过滤
             T(L"\x659C\x770B\x7684\x5730\x9762\x4E0E\x5899\x9762\x8D34\x56FE\x66F4\x6E05\x6670\x3001\x79FB\x52A8\x65F6\x8F83\x5C11\x95EA\x70C1\x3002\x5173\xFF1D\x4E0E Xbox \x76F8\x540C\x3002",
@@ -2644,6 +2639,8 @@ void finish_game_tab(const Menu &m, const sm2ui::native::Page &p)
     if (m.map) { g_map_until = 0; g_map_press = true; }
 }
 
+bool g_front_armed, g_front_left; // front_cover_frame: between the title's START and the game
+
 void title_open(int mode, const sm2pages::State &st, const sm2ui::native::Page &p)
 {
     if (!g_title) g_title = new TitleMenu; // kept: a Canvas is never destroyed (no COM release at unload)
@@ -2677,6 +2674,7 @@ void title_open(int mode, const sm2pages::State &st, const sm2ui::native::Page &
     xd3d::ov::recompose();
     int W = 0, H = 0;
     if (xd3d::ov::begin(&W, &H)) {
+        if (g_front_armed) draw_front_backdrop(W, H); // the front end after START: the port's backdrop, not its art
         grab_backdrop();
         xd3d::ov::end();
     }
@@ -2774,6 +2772,43 @@ void title_quad(TitleMenu &t, float a)
              g_cursor_px * sx, g_cursor_px * sy, a, true);
     }
     xd3d::ov::end();
+}
+
+// The game's front end between the title's START and the game (the boot save pages, the name page, the swing
+// question) shows its own backdrop art between its pages and while one changes. From the hand-off of START until the
+// front end goes (the game loads) or comes back to the title, those gaps get the port's plain backdrop; the pages the
+// port does not redraw stay the game's.
+void front_cover_frame()
+{
+    const sm2ui::native::Front f = sm2ui::native::front();
+    bool cover = false;
+    if (f.state < 0 || !g_cfg.pages_menu) g_front_armed = false;
+    else if (g_front_armed) {
+        if (f.state != 3) g_front_left = true;
+        else if (g_front_left) g_front_armed = false; // back on the title
+        if (g_front_armed) {
+            const sm2ui::native::Page p = sm2ui::native::current();
+            cover = !p.object || p.id == -2; // a gap, or the title until the front end moves on
+        }
+    }
+    if (g_cfg.background) { // tests: what the front end shows, logged when it changes
+        static sm2ui::native::Front last{-2, -2, 0};
+        static bool last_cover;
+        if (f.state != last.state || f.id != last.id || f.vt != last.vt || cover != last_cover)
+            logf("[menu] front end state=%d page=%d vt=%08x cover=%d frame=%u", f.state, f.id, (unsigned)f.vt, (int)cover,
+                 g_frame_count.load());
+        last = f;
+        last_cover = cover;
+    }
+    if (!cover) return;
+    int ow = 0, oh = 0;
+    HostFpu fpu;
+    fpu.enter();
+    if (xd3d::ov::begin(&ow, &oh)) {
+        draw_front_backdrop(ow, oh);
+        xd3d::ov::end();
+    }
+    fpu.restore();
 }
 
 void title_frame()
@@ -2905,7 +2940,11 @@ void title_frame()
         } else if (start) {
             sm2ui::native::Page now = sm2ui::native::current();
             logf("[menu] the title: the game's own START");
-            if (now.id == -2 && now.object) sm2ui::native::confirm(now, sm2ui::native::Hit{sm2ui::native::Kind::Title, sm2ui::native::Start, 20, 32, 620, 460});
+            if (now.id == -2 && now.object) {
+                sm2ui::native::confirm(now, sm2ui::native::Hit{sm2ui::native::Kind::Title, sm2ui::native::Start, 20, 32, 620, 460});
+                g_front_armed = true; // the front end's own backdrop is covered until a page of it or the game
+                g_front_left = false;
+            }
         }
         return;
     }
@@ -3429,6 +3468,7 @@ void on_swap()
     if (sm2pages::playing_film()) return;
     if (!g_first_swap) g_first_swap = GetTickCount64();
     sm2progress::tick(); // a hand-over to the game's save page under way
+    if (g_cfg.port_menu && !exit_requested()) front_cover_frame();
     if (g_cfg.port_menu && (g_cfg.title_menu || g_cfg.pages_menu) && !exit_requested())
         title_frame(); // the title or one of the game's pages: reads its own script steps while it is up
     if (g_title_on) {
@@ -3616,14 +3656,22 @@ void draw_pointer(float x, float y, int ov_h, float alpha)
 namespace {
 bool same(const NameState &a, const NameState &b)
 {
-    return a.k == b.k && a.ox == b.ox && a.oy == b.oy && a.text == b.text && a.selected == b.selected &&
-           a.pad == b.pad && a.grid_selection == b.grid_selection && a.grid_mask == b.grid_mask && a.pad_keys == b.pad_keys &&
-           a.length == b.length && a.limit == b.limit && a.notice == b.notice && a.hover == b.hover &&
-           a.bar_l == b.bar_l && a.bar_r == b.bar_r && a.english == b.english;
+    return a.text == b.text && a.selected == b.selected && a.pad == b.pad && a.ps == b.ps &&
+           a.grid_selection == b.grid_selection && a.grid_mask == b.grid_mask && a.pad_keys == b.pad_keys &&
+           a.back == b.back && a.length == b.length && a.limit == b.limit && a.notice == b.notice &&
+           a.hover == b.hover && a.english == b.english;
+}
+
+// a whole-frame canvas like the port's other pages (at most 1440 lines; the texture is stretched beyond that)
+void frame_canvas_size(int ow, int oh, int &w, int &h)
+{
+    const float k = oh > 1440 ? 1440.0f / oh : 1.0f;
+    w = std::max(320, (int)std::lround(ow * k));
+    h = std::max(240, (int)std::lround(oh * k));
 }
 } // namespace
 
-void draw_name_box(const NameState &state, NameHit &hit, bool caret_on)
+void draw_name_box(const NameState &state, NameHit &hit, bool caret_on, int ow, int oh)
 {
     static Canvas &canvas = *new Canvas; // never destroyed (no COM release at unload)
     static IDirect3DTexture9 *tex, *caret;
@@ -3631,20 +3679,11 @@ void draw_name_box(const NameState &state, NameHit &hit, bool caret_on)
     static int tex_w, tex_h;
     static NameState drawn;
     static NameHit drawn_hit;
-    RECT frame{}, pic{};
-    host3d::frame_layout(&frame, &pic);
-    float pw = (float)(pic.right - pic.left), ph = (float)(pic.bottom - pic.top);
-    if (pw <= 0 || ph <= 0) return;
-    // the game's 640 x 480 units in the picture (one scale both ways: the wide picture keeps 4:3 pages in the middle)
-    float k = ph / 480.0f;
-    float gx = pic.left + pw / 2 + (kNameX0 - 320) * k, gy = pic.top + kNameY0 * k;
-    float x0 = std::floor(gx), y0 = std::floor(gy);
+    if (ow <= 0 || oh <= 0) return;
+    int w = 0, h = 0;
+    frame_canvas_size(ow, oh, w, h);
     NameState s = state;
-    s.k = k;
-    s.ox = gx - x0;
-    s.oy = gy - y0;
     s.english = english();
-    int w = (int)std::ceil((kNameX1 - kNameX0) * k + 1), h = (int)std::ceil((kNameY1 - kNameY0) * k + 1);
     IDirect3DDevice9 *d = host3d::dev();
     if (tex && (w != tex_w || h != tex_h || d != tex_dev)) {
         tex->Release();
@@ -3656,7 +3695,7 @@ void draw_name_box(const NameState &state, NameHit &hit, bool caret_on)
         HostFpu fpu; // Direct2D draws it: the C runtime's rounding, the game's back on return
         fpu.enter();
         if (!canvas.init(w, h)) return;
-        canvas.set_unit(k / 2.25f);
+        canvas.set_unit(h / 1080.0f); // the same canvas draws the caret's 4 x 4 swatch
         drawn_hit = NameHit();
         draw_name(canvas, s, drawn_hit);
         if (!tex) tex = make_texture(w, h);
@@ -3665,6 +3704,7 @@ void draw_name_box(const NameState &state, NameHit &hit, bool caret_on)
             tex = nullptr;
         }
         if (!tex) return;
+        for (Box &b : drawn_hit.cells) b = Box{b.x / w, b.y / h, b.w / w, b.h / h};
         if (!caret && canvas.init(4, 4)) {
             canvas.begin();
             canvas.clear(rgb(0xFFD62A));
@@ -3680,11 +3720,45 @@ void draw_name_box(const NameState &state, NameHit &hit, bool caret_on)
         tex_dev = d;
         drawn = s;
     }
-    quad(tex, x0, y0, (float)w, (float)h, 1.0f, true);
-    if (caret && caret_on && drawn_hit.caret)
-        quad(caret, std::round(pic.left + pw / 2 + (drawn_hit.caret_x - 320) * k), std::round(pic.top + drawn_hit.caret_y * k),
-             std::max(2.0f, std::round(1.6f * k)), std::round(drawn_hit.caret_h * k), 1.0f, true);
+    quad(tex, 0, 0, (float)ow, (float)oh, 1.0f, true);
+    if (caret && caret_on && drawn_hit.caret) {
+        const float sx = (float)ow / tex_w, sy = (float)oh / tex_h;
+        quad(caret, std::round(drawn_hit.caret_x * sx), std::round(drawn_hit.caret_y * sy),
+             std::max(2.0f, std::round(drawn_hit.caret_w * sx)), std::round(drawn_hit.caret_h * sy), 1.0f, true);
+    }
     hit = drawn_hit;
+}
+
+void draw_front_backdrop(int ow, int oh)
+{
+    static Canvas &canvas = *new Canvas; // never destroyed (no COM release at unload)
+    static IDirect3DTexture9 *tex;
+    static IDirect3DDevice9 *tex_dev;
+    static int tex_w, tex_h;
+    if (ow <= 0 || oh <= 0) return;
+    int w = 0, h = 0;
+    frame_canvas_size(ow, oh, w, h);
+    IDirect3DDevice9 *d = host3d::dev();
+    if (tex && (w != tex_w || h != tex_h || d != tex_dev)) {
+        tex->Release();
+        tex = nullptr;
+    }
+    if (!tex) {
+        HostFpu fpu;
+        fpu.enter();
+        if (!canvas.init(w, h)) return;
+        draw_page_backdrop(canvas);
+        tex = make_texture(w, h);
+        if (tex && !upload(canvas, tex)) {
+            tex->Release();
+            tex = nullptr;
+        }
+        if (!tex) return;
+        tex_w = w;
+        tex_h = h;
+        tex_dev = d;
+    }
+    quad(tex, 0, 0, (float)ow, (float)oh, 1.0f, true);
 }
 
 bool modal() { return g_open; }

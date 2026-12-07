@@ -121,9 +121,6 @@ static std::vector<OptionTab> sample_tabs()
         toggle(Z(L"运动模糊", L"Motion blur"), true, true,
                Z(L"游戏自带的全屏运动模糊（高速移动和部分剧情时出现）。开＝原版。",
                  L"The game's own full-screen motion blur (at high speed and in some story scenes). On = the original.")),
-        toggle(Z(L"景深", L"Depth of field"), false, false,
-               Z(L"对焦在画面中央，远处稍微模糊；HUD 不受影响。原版没有。",
-                 L"Focus at the centre of the picture, the distance slightly blurred; the HUD stays sharp. Not in the original.")),
         choice(Z(L"各向异性过滤", L"Anisotropic filtering"), {Z(L"关", L"Off"), L"2×", L"4×", L"8×", L"16×"}, 3, 3,
                Z(L"斜看的地面与墙面贴图更清晰、移动时较少闪烁。关＝与 Xbox 相同。",
                  L"Ground and walls seen at a slant look sharper and shimmer less. Off = as on the Xbox.")),
@@ -551,23 +548,27 @@ int wmain(int argc, wchar_t **argv)
     mb.busy_phase = 0.3f;
     render(L"15c_busy", 1920, 1080, mb, -1, -1);
 
-    // the name-entry box alone (transparent), at the scale of a 1017-line window: composite it over a capture of the
-    // game's page at (282 + kNameX0 * k, kNameY0 * k) (work/nameentry/compose.py)
-    auto name = [&](const wchar_t *file, NameState n) {
-        n.k = 1017 / 480.0f;
-        if (g_en) {
-            n.english = true;
-            n.bar_l = 110;
-            n.bar_r = 530;
-        }
-        c.init((int)std::ceil((kNameX1 - kNameX0) * n.k), (int)std::ceil((kNameY1 - kNameY0) * n.k));
+    // the name-entry page (the whole frame): at boot (no save / start) and from the pause screen (start / cancel),
+    // with the keyboard and mouse and with a controller; the caret drawn where the game would blink it
+    auto name = [&](const wchar_t *file, NameState n, int w = 1920, int h = 1080) {
+        n.english = g_en || n.english;
+        if (n.pad_keys.empty()) n.pad_keys = {L"A", L"X", L"Y", L"B"};
+        c.init(w, h);
         NameHit hit;
         draw_name(c, n, hit);
+        if (hit.caret) {
+            c.begin();
+            c.fill_rect(hit.caret_x, hit.caret_y, hit.caret_w, hit.caret_h, rgb(0xFFD62A));
+            c.end();
+        }
         std::wstring p = out + L"\\" + file + L".png";
         bool ok = c.save_png(p);
         wprintf(L"%s %s caret=%d %.1f,%.1f\n", ok ? L"ok  " : L"FAIL", p.c_str(), hit.caret, hit.caret_x, hit.caret_y);
     };
+    const uint64_t boot_mask = (1ull << 40) - 1, pause_mask = ((1ull << 38) - 1) | (1ull << 39) | (1ull << 40);
     NameState n;
+    n.grid_mask = boot_mask;
+    n.back = true;
     n.text = Z(L"玩家 1", L"PLAYER 1");
     n.selected = true;
     n.length = 8;
@@ -575,30 +576,41 @@ int wmain(int argc, wchar_t **argv)
     n.text = L"PETER";
     n.selected = false;
     n.length = 5;
-    n.hover = 0;
+    n.hover = kNameStart;
     name(L"name_2_typed", n);
     n.text.clear();
     n.length = 0;
-    n.hover = 1;
+    n.hover = kNameNoSave;
     name(L"name_3_empty", n);
     n.text = L"SPIDEY";
     n.length = 6;
-    n.hover = -1;
+    n.hover = 15;
     n.notice = 1;
     name(L"name_4_invalid", n);
     n.text = L"PETERPARKR";
     n.length = 10;
+    n.hover = -1;
     n.notice = 2;
-    name(L"name_5_full", n);
+    name(L"name_5_full", n, 1440, 1080);
+    n.notice = 0;
+    n.text = L"MJ";
+    n.length = 2;
+    n.pad = true;
+    n.grid_selection = 7;
+    name(L"name_6_pad", n);
+    n.ps = true;
+    n.grid_mask = pause_mask;
+    n.grid_selection = kNameStart;
+    name(L"name_7_pause_ps", n);
     if (!g_en) {
+        n = NameState();
+        n.grid_mask = boot_mask;
+        n.back = true;
         n.text = L"PLAYER 1";
         n.selected = true;
         n.length = 8;
-        n.notice = 0;
         n.english = true;
-        n.bar_l = 110;
-        n.bar_r = 530;
-        name(L"name_6_english", n);
+        name(L"name_8_english", n);
     }
 
     // batch 3: PC subtitle styles (the Chinese version's), tutorial card (KBM & gamepad), loading screen

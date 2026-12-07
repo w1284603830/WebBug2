@@ -179,6 +179,16 @@ bool project_objective(float *out, float x, float y, float z, int entity, uint8_
     return true;
 }
 
+// The full-screen map is up or moving in or out: byte 20473 while it is up, 20472 while its camera moves.
+bool open()
+{
+    if (!g_cfg.known_build) return false;
+    __try {
+        const Object map = city_map();
+        return map && (at<unsigned char>(map,20472) || at<unsigned char>(map,20473));
+    } __except(EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
 Readout readout()
 {
     Object map=city_map();

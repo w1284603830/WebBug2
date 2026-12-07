@@ -11,6 +11,7 @@
 #include "d3d/state.h"
 #include "d3d/vshader.h"
 #include "perf.h"
+#include "sm2_city_map.h"
 
 #include <wincodec.h>
 #include <emmintrin.h>
@@ -1131,28 +1132,6 @@ void census(bool ps, bool prog)
     if (++draws % 3000 == 0) logf("[census] %u draws, %zu distinct values", draws, seen.size());
 }
 
-// Depth of field (g_cfg.dof, device.cpp): the 3D scene's draws on the back buffer are counted; the first screen-space
-// draw through a vertex program on it afterwards (the HUD, subtitles, the game's own full-screen blur) applies it
-// first. Before begin_draw, which binds this draw's state.
-void dof_check_2d()
-{
-    if (!g_cfg.dof || vs_is_fvf(g_st.vertex_shader)) return;
-    uint32_t w, h, data;
-    bool back;
-    target_info(&w, &h, &data, &back);
-    if (back) dof_before_2d();
-}
-
-void dof_count_3d()
-{
-    if (!g_cfg.dof || !render_state()[XRS_ZENABLE] || !g_st.depth_stencil) return;
-    uint32_t w, h, data;
-    bool back;
-    target_info(&w, &h, &data, &back);
-    if (back && dof_note_3d()) // a 3D draw after the depth of field: drawn sharp
-        logf("[d3d] depth of field: a 3D draw after it from %s", game_callers((const uint32_t *)_AddressOfReturnAddress()).c_str());
-}
-
 bool begin_draw(DrawCtx &ctx)
 {
     IDirect3DDevice9 *d = host3d::dev();
@@ -1428,7 +1407,6 @@ void __stdcall D3DDevice_DrawVerticesUP(uint32_t PrimitiveType, uint32_t VertexC
     DTRACE("%u, %u, %p, %u", PrimitiveType, VertexCount, pVertexStreamZeroData, VertexStreamZeroStride);
     pb_flush();
     perf::Scope perf_scope(perf::kDraw);
-    dof_check_2d();
     DrawCtx ctx;
     if (!begin_draw(ctx)) return;
     if (ctx.path == Path::Prog) {
@@ -1452,7 +1430,6 @@ void __stdcall D3DDevice_DrawVertices(uint32_t PrimitiveType, uint32_t StartVert
     perf::Scope perf_scope(perf::kDraw);
     DrawCtx ctx;
     if (!begin_draw(ctx)) return;
-    dof_count_3d();
     if (ctx.path == Path::Prog) {
         uint32_t stride = convert_vertices(ctx.vs, StartVertex, VertexCount, nullptr, 0);
         debug_draw("DrawVertices", ctx, PrimitiveType, VertexCount, g_conv.data(), stride / 4);
@@ -1538,6 +1515,103 @@ static void island_water_edge(const VertexShader *vs, uint32_t count, uint32_t f
     draw_up(6,2*model->n,vertices,stride);
 }
 
+// Under the ocean there is nothing: wherever the sections and the streamed coast leave a gap, the clear colour shows
+// through as a black band below the water (the strips above cover the 56 rim edges found on 12-06; other street ends
+// still showed it). Once a frame, before the first section drawn, a plane 1.5 units under the water goes down with
+// that section's own shader, state and texture. The water is opaque and writes depth, so the plane stays hidden under
+// it and under the land and shows only through the gaps; the strips dip to -1 and stay over it.
+// The plane is a 32 x 32 grid: one quad 24000 units wide drifted in depth far off (patches over the river seen from
+// the map's 1,500 m camera). It is left out while the full-screen map is up or moving: the map's city then lost the
+// lower part of its buildings behind it (still at -20, not at -500).
+// Tests: SM2_OCEAN_FLOOR=0 leaves it out, SM2_SHORE_STRIPS=0 the strips (to see the gaps again).
+static bool env_off(const char *name)
+{
+    char v[8] = {};
+    return GetEnvironmentVariableA(name, v, sizeof v) && v[0] == '0';
+}
+static void ocean_floor(const VertexShader *vs, uint32_t count, uint32_t first, uint32_t last, uint32_t stride)
+{
+    static const bool off = env_off("SM2_OCEAN_FLOOR");
+    static uint32_t drawn = ~0u;
+    const uint32_t frame = g_frame_count.load();
+    if (off || !g_cfg.known_build || first || stride > 256 || drawn == frame || sm2map::open()) return;
+    // the five sections of CITY/S_OCEANA: the four of the strips and the Central Park pond (first vertex x, z)
+    float sx = -552.6875f, sz = 36.92031f;
+    bool section = count == 77 && last == 45;
+    for (const auto &part : island_shore)
+        if (part.count == count && part.last == last) { section = true; sx = part.x; sz = part.z; }
+    if (!section) return;
+    unsigned pos = vs->num_elements, uv = vs->num_elements;
+    for (unsigned i = 0; i < vs->num_elements; ++i) {
+        if (vs->elements[i].reg == 0) pos = i;
+        if (vs->elements[i].offset == 16 && vs->elements[i].stream == 0) uv = i;
+    }
+    if (pos == vs->num_elements) return;
+    const unsigned xyz = 4 * pos, step = stride / sizeof(float);
+    const float *v = g_conv.data();
+    if (fabsf(v[xyz] - sx) > .02f || fabsf(v[xyz + 2] - sz) > .02f || fabsf(v[xyz + 1]) > .002f) return;
+    // texture coordinates on a plane fitted through the section's own (least squares in x, z): the water's texture
+    // repeats, and the fit only shows in the gaps
+    double m[3][3] = {}, bu[3] = {}, bv[3] = {};
+    for (uint32_t i = 0; i <= last && uv < vs->num_elements; ++i) {
+        const float *p = v + i * step;
+        const double r[3] = {p[xyz], p[xyz + 2], 1.0};
+        for (int a = 0; a < 3; ++a) {
+            for (int b = 0; b < 3; ++b) m[a][b] += r[a] * r[b];
+            bu[a] += r[a] * p[4 * uv];
+            bv[a] += r[a] * p[4 * uv + 1];
+        }
+    }
+    double cu[3] = {0, 0, v[4 * uv]}, cv[3] = {0, 0, v[4 * uv + 1]};
+    const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+                       m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    if (uv < vs->num_elements && fabs(det) > 1e-6) {
+        for (int k = 0; k < 3; ++k) { // Cramer's rule: column k replaced by the right-hand side
+            double mu[3][3], mv[3][3];
+            for (int a = 0; a < 3; ++a)
+                for (int b = 0; b < 3; ++b) {
+                    mu[a][b] = b == k ? bu[a] : m[a][b];
+                    mv[a][b] = b == k ? bv[a] : m[a][b];
+                }
+            auto d3 = [](double q[3][3]) {
+                return q[0][0] * (q[1][1] * q[2][2] - q[1][2] * q[2][1]) - q[0][1] * (q[1][0] * q[2][2] - q[1][2] * q[2][0]) +
+                       q[0][2] * (q[1][0] * q[2][1] - q[1][1] * q[2][0]);
+            };
+            cu[k] = d3(mu) / det;
+            cv[k] = d3(mv) / det;
+        }
+    }
+    constexpr float R = 12000; // past the sections (+-8728) and the far clip (10000)
+    constexpr int N = 32;      // cells a side (750 units)
+    static std::vector<float> grid;
+    static std::vector<uint16_t> index;
+    grid.resize((size_t)(N + 1) * (N + 1) * step);
+    if (index.empty())
+        for (int j = 0; j < N; ++j)
+            for (int i = 0; i < N; ++i) {
+                const uint16_t a = uint16_t(j * (N + 1) + i), b = uint16_t(a + 1), c = uint16_t(a + N + 1), e = uint16_t(c + 1);
+                index.insert(index.end(), {a, b, c, b, e, c});
+            }
+    float *q = grid.data();
+    for (int j = 0; j <= N; ++j)
+        for (int i = 0; i <= N; ++i, q += step) {
+            const float x = -R + i * (2 * R / N), z = -R + j * (2 * R / N);
+            memcpy(q, v, stride);
+            q[xyz] = x;
+            q[xyz + 1] = -1.5f;
+            q[xyz + 2] = z;
+            if (uv < vs->num_elements) {
+                q[4 * uv] = (float)(cu[0] * x + cu[1] * z + cu[2]);
+                q[4 * uv + 1] = (float)(cv[0] * x + cv[1] * z + cv[2]);
+            }
+        }
+    IDirect3DDevice9 *d = host3d::dev();
+    d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE); // seen from above, or from below when the camera dips under
+    draw_indexed_up(5, (uint32_t)index.size(), index.data(), grid.data(), stride);
+    d->SetRenderState(D3DRS_CULLMODE, conv_cull(render_state()[XRS_CULLMODE]));
+    drawn = frame;
+}
+
 void __stdcall D3DDevice_DrawIndexedVertices(uint32_t PrimitiveType, uint32_t VertexCount, const uint16_t *pIndexData)
 {
     DTRACE("%u, %u, %p", PrimitiveType, VertexCount, pIndexData);
@@ -1545,7 +1619,6 @@ void __stdcall D3DDevice_DrawIndexedVertices(uint32_t PrimitiveType, uint32_t Ve
     perf::Scope perf_scope(perf::kDraw);
     DrawCtx ctx;
     if (!begin_draw(ctx) || !pIndexData || !VertexCount) return;
-    dof_count_3d();
     if (ctx.path == Path::Prog) {
         uint32_t mn = 0xFFFF, mx = 0;
         for (uint32_t i = 0; i < VertexCount; i++) {
@@ -1557,8 +1630,11 @@ void __stdcall D3DDevice_DrawIndexedVertices(uint32_t PrimitiveType, uint32_t Ve
         if (debug_frame_active() && !g_cfg.debug_frame_end) // single debug frames only (ranges stay fast)
             dump_packed_normal_geometry(ctx.vs, PrimitiveType, VertexCount, pIndexData, mn, mx);
         set_decl(host3d::dev(), decl_for(ctx.vs));
-        if (PrimitiveType==6 && (VertexCount==205 || VertexCount==247 || VertexCount==256 || VertexCount==296))
-            island_water_edge(ctx.vs,VertexCount,mn,mx,stride);
+        if (PrimitiveType==6 && (VertexCount==205 || VertexCount==247 || VertexCount==256 || VertexCount==296 || VertexCount==77)) {
+            ocean_floor(ctx.vs,VertexCount,mn,mx,stride);
+            static const bool strips=!env_off("SM2_SHORE_STRIPS");
+            if (strips && VertexCount!=77) island_water_edge(ctx.vs,VertexCount,mn,mx,stride);
+        }
         // indices refer to vertex 0: point the data "mn vertices before" the converted block
         draw_indexed_up(PrimitiveType, VertexCount, pIndexData, (const uint8_t *)g_conv.data() - (size_t)mn * stride, stride);
         return;
@@ -1653,7 +1729,6 @@ void draw_immediate(uint32_t prim, const float *verts, uint32_t count, uint32_t 
 void draw_inline_array(uint32_t prim, const uint32_t *data, uint32_t dwords)
 {
     perf::Scope perf_scope(perf::kDraw);
-    dof_check_2d();
     DrawCtx ctx;
     if (!begin_draw(ctx)) return;
     if (ctx.path == Path::Prog) { // inline data uses the stream-0 layout of the declaration

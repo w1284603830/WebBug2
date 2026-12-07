@@ -190,32 +190,37 @@ void draw(Canvas &c, const MenuState &s, HitMap &hit);
 // the arrow pointer alone (its tip at x, y), for a separate small texture moved by the mouse
 void draw_cursor(Canvas &c, float x, float y, float u);
 
-// The game's name-entry page with the keyboard and mouse (sm2_uimouse.cpp): a PC text box over the game's on-screen
-// keyboard, inside the game's own frame, and this page's keys over the game's prompt bar. The canvas covers the
-// game's 640x480 picture from (kNameX0, kNameY0) to (kNameX1, kNameY1) at k pixels per unit.
-constexpr float kNameX0 = 78, kNameY0 = 99, kNameX1 = 562, kNameY1 = 441;
+// The game's name-entry page (sm2_uimouse.cpp), redrawn as a whole page of its own over everything: at boot (a new
+// game from the title) and from the pause screen's save page (new game). The game's page stays underneath and does
+// the work: the cells are its items (0-25 A-Z, 26-34 1-9, 35 0, 36 space, 37 clear, then at boot 38 continue without
+// saving and 39 start, from the pause screen 39 start and 40 cancel); a controller moves its selection, the mouse
+// picks an item, the keyboard types through the page's own handlers.
+constexpr int kNameItems = 41;
+constexpr int kNameNoSave = 38, kNameStart = 39, kNameCancel = 40;
 struct NameState {
-    float k = 2.25f;           // canvas pixels per game unit
-    float ox = 0, oy = 0;      // where (kNameX0, kNameY0) falls in the canvas (the texture sits on whole pixels)
     std::wstring text;        // the name as the game holds it (A-Z, 0-9, space; the default may be localized)
     bool selected = false;     // the game's default name: the next key replaces it
-    bool pad = false;
-    int grid_selection = -1;
-    std::vector<std::wstring> pad_keys;
-    uint64_t grid_mask = 0; // enabled native rows, including the conditional Start cell
+    bool pad = false;          // a controller: the game's selection is shown, with the controller's buttons
+    bool ps = false;           // PlayStation button pictures
+    int grid_selection = -1;   // the game's selected item
+    std::vector<std::wstring> pad_keys; // the physical buttons (Xbox names) for select, delete, start, back
+    bool back = false;         // the game's legend has B (back): the boot page goes back to the title, the other to saves
+    uint64_t grid_mask = 0;    // the page's enabled items (which buttons it has: boot or pause screen)
     int length = 0, limit = 10; // bytes in the game's buffer
     int notice = 0;            // the line under the box: 0 what to type, 1 not a letter or digit, 2 the name is full
-    int hover = -1;            // 0 start, 1 continue without saving
-    float bar_l = 128, bar_r = 512; // the game's legend on its prompt bar, painted over (game units)
+    int hover = -1;            // the item under the mouse
     bool english = false;
+    bool from_pause() const { return (grid_mask >> kNameCancel) & 1; } // start and cancel instead of no-save and start
 };
 struct NameHit {
-    Box ok, nosave;            // game units
-    bool ok_enabled = false;   // the game refuses an empty name
-    bool caret = false;        // drawn by the caller (it blinks); top-left and height in game units
-    float caret_x = 0, caret_y = 0, caret_h = 0;
+    Box cells[kNameItems];     // canvas pixels (draw_name_box hands them on as fractions of the frame); w = 0: none
+    bool caret = false;        // drawn by the caller (it blinks): canvas pixels
+    float caret_x = 0, caret_y = 0, caret_w = 0, caret_h = 0;
 };
 void draw_name(Canvas &c, const NameState &s, NameHit &hit);
+// The plain backdrop of the port's pages (navy, a web in the corner), over the whole canvas: also shown while the
+// game's own front end changes pages between the title and the start of a game (sm2_menu.cpp draw_front_backdrop).
+void draw_page_backdrop(Canvas &c);
 
 // Batch 3: PC-rendered Chinese subtitles (backdrop / size / position), redrawn tutorial card and loading screen.
 struct SubtitleState {
