@@ -839,9 +839,12 @@ std::vector<Tab> build_tabs(Menu &m)
             (int)d.prompt_icons, [] { return (int)g_cfg.prompt_icons; },
             [](int i) { g_cfg.prompt_icons = (sm2prompt::Mode)i; }));
         t.opts.push_back(status(T(L"\x624B\x67C4", L"Controller"), // 手柄
-                                T(L"Xbox / XInput \x4E0E PS4 / PS5 \x624B\x67C4\xFF08USB \x6216\x84DD\x7259\xFF09\xFF0C\x63D2\x4E0A\x5C31\x80FD\x7528\x3002",
-                                  L"Xbox / XInput and PS4 / PS5 controllers (USB or Bluetooth) work as soon as they are plugged in."),
-                                // Xbox / XInput 与 PS4 / PS5 手柄（USB 或蓝牙），插上就能用。
+                                !strncmp(gamepads::backend(), "SDL", 3)
+                                    ? T(L"Xbox、PlayStation、Switch Pro 等手柄（USB 或蓝牙），插上就能用。",
+                                        L"Xbox, PlayStation, Switch Pro and other controllers (USB or Bluetooth) work as soon as they are plugged in.")
+                                    : T(L"Xbox / XInput \x4E0E PS4 / PS5 \x624B\x67C4\xFF08USB \x6216\x84DD\x7259\xFF09\xFF0C\x63D2\x4E0A\x5C31\x80FD\x7528\x3002",
+                                        L"Xbox / XInput and PS4 / PS5 controllers (USB or Bluetooth) work as soon as they are plugged in."),
+                                // with SDL3.dll: every controller SDL knows; without it: XInput and PlayStation over HID
                                 pads_text));
         tabs.push_back(std::move(t));
     }

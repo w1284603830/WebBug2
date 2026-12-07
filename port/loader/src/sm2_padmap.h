@@ -78,6 +78,27 @@ inline const Info &info(int a)
     };
     return t[a];
 }
+// English names (the launcher's English UI)
+inline const wchar_t *name_en(int a)
+{
+    static const wchar_t *const n[kActions] = {
+        L"Jump", L"Attack", L"Web", L"Counter / dodge", L"Swing", L"Modifier", L"White button", L"Black button",
+        L"Left stick click", L"Right stick click", L"Pause / OK", L"BACK button", L"D-pad up", L"D-pad down",
+        L"D-pad left", L"D-pad right"};
+    return n[a];
+}
+inline const wchar_t *game_en(int a)
+{
+    static const wchar_t *const n[kActions] = {L"A", L"X", L"Y", L"B", L"RT", L"LT", L"White", L"Black", L"L3", L"R3",
+                                               L"START", L"BACK", L"D-pad ↑", L"D-pad ↓", L"D-pad ←", L"D-pad →"};
+    return n[a];
+}
+inline const wchar_t *phys_xbox_en(int p)
+{
+    static const wchar_t *const d[4] = {L"D-pad ↑", L"D-pad ↓", L"D-pad ←", L"D-pad →"};
+    return p >= pUp ? d[p - pUp] : phys_xbox(p);
+}
+inline const wchar_t *phys_ps_en(int p) { return p >= pUp ? phys_xbox_en(p) : phys_ps(p); }
 
 struct Map {
     uint8_t src[kActions];

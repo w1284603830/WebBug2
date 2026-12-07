@@ -42,6 +42,7 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -101,6 +102,7 @@ struct Settings {
     // the launcher's own (kept by the loader as unknown lines)
     bool close_after = true;
     bool light = false;   // launcher_theme
+    std::string ui_language = "auto"; // launcher_language: auto (the Windows display language), zh-Hans, en
     int fs_height = 0;    // fullscreen output: 0 = the desktop's mode, else a display mode of this height
     int internal = 5;     // index into kScales (0 = follow the output)
     bool update_check = true;    // 自动检查更新 (files_tools.inc): at most once a day
@@ -140,6 +142,7 @@ void load_settings()
             else if (s.pad.parse(k, val)) {}
             else if (k == "launcher_close") s.close_after = atof(val) != 0;
             else if (k == "launcher_theme") s.light = !strcmp(val, "light");
+            else if (k == "launcher_language") { if (!strcmp(val, "zh-Hans") || !strcmp(val, "en") || !strcmp(val, "auto")) s.ui_language = val; }
             else if (k == "launcher_fs_height") s.fs_height = std::clamp(atoi(val), 0, 8192);
             else if (k == "launcher_update_check") s.update_check = atoi(val) != 0;
             else if (k == "launcher_update_last") s.update_last = _atoi64(val);
@@ -173,6 +176,7 @@ bool save_settings()
     fprintf(f, "# SM2Launcher.exe\n");
     fprintf(f, "launcher_close = %d\nlauncher_theme = %s\nlauncher_fs_height = %d\n", s.close_after ? 1 : 0,
             s.light ? "light" : "dark", s.fs_height);
+    fprintf(f, "# the launcher's language: auto (as Windows), zh-Hans or en\nlauncher_language = %s\n", s.ui_language.c_str());
     fprintf(f, "# update check (GitHub releases): 1 = by itself at most once a day; the last answer\n");
     fprintf(f, "launcher_update_check = %d\nlauncher_update_last = %lld\n", s.update_check ? 1 : 0, s.update_last);
     if (!s.update_latest.empty()) fprintf(f, "launcher_update_latest = %s\n", s.update_latest.c_str());
@@ -499,10 +503,37 @@ float text_w(const std::wstring &s, IDWriteTextFormat *f)
     return m.widthIncludingTrailingWhitespace;
 }
 
+// the largest size from `size` down to `min_size` (0.5 steps) at which s, wrapped to width w, fits in height h
+IDWriteTextFormat *fmt_fit(const std::wstring &s, float w, float h, float size, float min_size)
+{
+    static std::map<std::wstring, float> cache; // the footer hint asks every frame
+    wchar_t key[48];
+    swprintf(key, 48, L"|%.1f|%.1f|%.1f|%.1f", w, h, size, min_size);
+    const std::wstring k = s + key;
+    auto it = cache.find(k);
+    if (it != cache.end()) return fmt(it->second);
+    for (; size > min_size; size -= 0.5f) {
+        IDWriteTextLayout *l = nullptr;
+        g_dw->CreateTextLayout(s.c_str(), (UINT32)s.size(), fmt(size), w, 4000, &l);
+        if (!l) break;
+        l->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+        DWRITE_TEXT_METRICS m = {};
+        l->GetMetrics(&m);
+        l->Release();
+        if (m.height <= h) break;
+    }
+    if (cache.size() > 64) cache.clear();
+    cache[k] = size;
+    return fmt(size);
+}
+
+std::set<std::wstring> *g_drawn; // --dump-text: every string drawn in an offline run
+
 // align: 0 left, 1 centre, 2 right inside r; vertically centred in r
 void text(const std::wstring &s, D2D1_RECT_F r, IDWriteTextFormat *f, D2D1_COLOR_F c, int align = 0, bool wrap = false)
 {
     if (s.empty() || !f || c.a * g_alpha <= 0.003f) return;
+    if (g_drawn) g_drawn->insert(s);
     f->SetTextAlignment(align == 1 ? DWRITE_TEXT_ALIGNMENT_CENTER : align == 2 ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_LEADING);
     f->SetParagraphAlignment(wrap ? DWRITE_PARAGRAPH_ALIGNMENT_NEAR : DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     f->SetWordWrapping(wrap ? DWRITE_WORD_WRAPPING_WRAP : DWRITE_WORD_WRAPPING_NO_WRAP);
@@ -712,7 +743,9 @@ int g_pads; // XInput controllers connected
 // 画面: window, frame rate and HUD; 画质: rendering quality; 操作: input devices and bindings; 镜头: camera and aiming.
 // Split so that every page's rows fit at the full row height (two lines, sliders below their label).
 enum Page { kDisplay, kQuality, kControls, kCamera, kAudio, kSystem, kFiles, kPageCount };
-const wchar_t *kPageNames[kPageCount] = {L"画面", L"画质", L"操作", L"镜头", L"音频", L"系统", L"文件"};
+const wchar_t *kPageNames[kPageCount][2] = {{T(L"画面", L"Display"), L"Display"}, {T(L"画质", L"Quality"), L"Quality"}, {T(L"操作", L"Controls"), L"Controls"},
+                                           {T(L"镜头", L"Camera"), L"Camera"},  {T(L"音频", L"Audio"), L"Audio"},   {T(L"系统", L"System"), L"System"},
+                                           {T(L"文件", L"Files"), L"Files"}};
 void setup_open(bool first); // setup_panel.inc
 bool setup_on_key(WPARAM wp);
 extern bool g_setup_open;
@@ -752,14 +785,14 @@ std::vector<Row> make_rows(int page)
     };
     switch (page) {
     case kDisplay: {
-        seg(0, L"显示模式", L"游戏中按 Alt+Enter 也能切换", L"窗口：可以拖动和缩放的窗口。全屏：无边框全屏，铺满显示器。",
-            {L"窗口", L"全屏"}, []() { return g_set.fullscreen ? 1 : 0; },
+        seg(0, T(L"显示模式", L"Display mode"), T(L"游戏中按 Alt+Enter 也能切换", L"Alt+Enter also switches in game"), T(L"窗口：可以拖动和缩放的窗口。全屏：无边框全屏，铺满显示器。", L"Window: a window you can move and resize. Fullscreen: borderless, fills the monitor."),
+            {T(L"窗口", L"Window"), T(L"全屏", L"Fullscreen")}, []() { return g_set.fullscreen ? 1 : 0; },
             [](int i) { g_set.fullscreen = i == 1; changed(); });
         {
             Row r;
-            r.id = 1; r.kind = kSlider; r.label = g_set.fullscreen ? L"输出分辨率（显示模式）" : L"输出分辨率（窗口大小）";
-            r.hint = g_set.fullscreen ? L"全屏时显示器使用的分辨率。最右边＝保持桌面分辨率；选更低的分辨率时，显示器会切换到这个模式，游戏也按这个高度渲染。"
-                                      : L"窗口模式下的画面大小（4:3）。只列出放得进屏幕的尺寸；最右边＝自动，取屏幕放得下的最大尺寸。";
+            r.id = 1; r.kind = kSlider; r.label = g_set.fullscreen ? T(L"输出分辨率（显示模式）", L"Output resolution (display mode)") : T(L"输出分辨率（窗口大小）", L"Output resolution (window size)");
+            r.hint = g_set.fullscreen ? T(L"全屏时显示器使用的分辨率。最右边＝保持桌面分辨率；选更低的分辨率时，显示器会切换到这个模式，游戏也按这个高度渲染。", L"The monitor's resolution in fullscreen. Far right = keep the desktop resolution; a lower one switches the monitor to that mode, and the game renders at its height.")
+                                      : T(L"窗口模式下的画面大小（4:3）。只列出放得进屏幕的尺寸；最右边＝自动，取屏幕放得下的最大尺寸。", L"The picture size in a window (4:3). Only sizes that fit the screen are listed; far right = auto, the largest that fits.");
             std::vector<OutStop> st = out_stops();
             r.stops = (int)st.size();
             r.frac = [st]() { return st.size() > 1 ? out_index(st) / (float)(st.size() - 1) : 1.0f; };
@@ -767,156 +800,164 @@ std::vector<Row> make_rows(int page)
             r.show = [st](float f) {
                 const OutStop &o = st[std::clamp((int)std::lround(f * (st.size() - 1)), 0, (int)st.size() - 1)];
                 std::wstring s = wxh(o.w, o.h);
-                if (o.automatic) s = (g_set.fullscreen ? L"桌面 · " : L"自动 · ") + s;
+                if (o.automatic) s = (g_set.fullscreen ? T(L"桌面 · ", L"Desktop · ") : T(L"自动 · ", L"Auto · ")) + s;
                 return s;
             };
             v.push_back(r);
         }
-        seg(3, L"帧率", L"引擎自带 60 帧模式，不插帧", L"零售版锁 30 帧；引擎按真实时间步进，60 帧是它自带的模式。接入后在这里开放。",
+        seg(3, T(L"帧率", L"Frame rate"), T(L"引擎自带 60 帧模式，不插帧", L"The engine's own 60 fps mode, no interpolation"), T(L"零售版锁 30 帧；引擎按真实时间步进，60 帧是它自带的模式。接入后在这里开放。", L"The retail game is locked to 30 fps; the engine steps by real time, and 60 fps is its own mode. Opens here once hooked up."),
             {L"30", L"60"}, []() { return g_set.fps60 ? 1 : 0; }, [](int i) { g_set.fps60 = i == 1; changed(); }, kReadyFps60);
-        toggle(4, L"16:9 宽屏", L"使用游戏自带的宽屏模式", L"游戏本身有 16:9 显示模式（Xbox 宽屏设定）。接入并检查 HUD 后在这里开放。",
+        toggle(4, T(L"16:9 宽屏", L"16:9 widescreen"), T(L"使用游戏自带的宽屏模式", L"Uses the game's own widescreen mode"), T(L"游戏本身有 16:9 显示模式（Xbox 宽屏设定）。接入并检查 HUD 后在这里开放。", L"The game has its own 16:9 mode (the Xbox widescreen setting). Opens here once hooked up and the HUD is checked."),
                &g_set.widescreen, kReadyWidescreen);
-        range(7, L"亮度", L"画面输出的伽玛值。1.00＝原版。", &g_set.gamma, 0.5f, 2.0f, 0.05f,
+        range(7, T(L"亮度", L"Brightness"), T(L"画面输出的伽玛值。1.00＝原版。", L"Output gamma. 1.00 = original."), &g_set.gamma, 0.5f, 2.0f, 0.05f,
               [](float x) { return fmt2(L"%.2f", x); });
         // the 16:9 HUD layout (common.h hud_*; the game's pause menu has the same three rows)
-        range(47, L"HUD 位置", L"16:9 时血量、小地图等 HUD 离画面边缘多近。0%＝原版位置（中间 4:3 范围），100%＝贴齐画面边缘。4:3 时不起作用。",
+        range(47, T(L"HUD 位置", L"HUD position"), T(L"16:9 时血量、小地图等 HUD 离画面边缘多近。0%＝原版位置（中间 4:3 范围），100%＝贴齐画面边缘。4:3 时不起作用。", L"How close the HUD (health, minimap...) sits to the screen edges in 16:9. 0% = its original place (the 4:3 area in the middle), 100% = at the edges. No effect in 4:3."),
               &g_set.hud_edge, 0.0f, 1.0f, 0.1f, [](float x) { return fmt2(L"%.0f%%", x * 100); });
-        range(48, L"HUD 大小", L"16:9 时血量、小地图等 HUD 的大小。100%＝原版大小。4:3 时不起作用。", &g_set.hud_scale, 0.7f, 1.3f,
+        range(48, T(L"HUD 大小", L"HUD size"), T(L"16:9 时血量、小地图等 HUD 的大小。100%＝原版大小。4:3 时不起作用。", L"The size of the HUD (health, minimap...) in 16:9. 100% = the original size. No effect in 4:3."), &g_set.hud_scale, 0.7f, 1.3f,
               0.05f, [](float x) { return fmt2(L"%.0f%%", x * 100); });
-        toggle(49, L"显示 HUD", L"16:9 时的血量、小地图与标记",
-               L"关：16:9 时隐藏血量、小地图、计数与目标标记；锁定框、教学、提示与字幕照常显示。4:3 时不起作用。", &g_set.hud_show);
+        toggle(49, T(L"显示 HUD", L"Show HUD"), T(L"16:9 时的血量、小地图与标记", L"Health, minimap and markers in 16:9"),
+               T(L"关：16:9 时隐藏血量、小地图、计数与目标标记；锁定框、教学、提示与字幕照常显示。4:3 时不起作用。", L"Off: in 16:9, hides health, the minimap, counters and objective markers; lock-on, tutorials, prompts and subtitles still show. No effect in 4:3."), &g_set.hud_show);
         break;
     }
     case kQuality:
         {
             Row r;
-            r.id = 2; r.kind = kSlider; r.label = L"内部渲染分辨率";
-            r.hint = L"游戏画面的渲染分辨率（Xbox 原版 640×480）。越高越清晰，也越吃显卡。最左边＝跟随输出分辨率。";
+            r.id = 2; r.kind = kSlider; r.label = T(L"内部渲染分辨率", L"Render resolution");
+            r.hint = T(L"游戏画面的渲染分辨率（Xbox 原版 640×480）。越高越清晰，也越吃显卡。最左边＝跟随输出分辨率。", L"The resolution the game renders at (the Xbox used 640×480). Higher is sharper and heavier on the GPU. Far left = follow the output resolution.");
             r.stops = kScaleCount;
             r.locked = internal_locked();
             r.frac = []() { return internal_locked() ? 1.0f : g_set.internal / (float)(kScaleCount - 1); };
             r.set_frac = [](float f) { g_set.internal = std::clamp((int)std::lround(f * (kScaleCount - 1)), 0, kScaleCount - 1); changed(); };
             r.show = [](float f) -> std::wstring {
-                if (internal_locked()) return L"等于输出 · " + wxh(g_set.fs_height * 4 / 3, g_set.fs_height);
+                if (internal_locked()) return T(L"等于输出 · ", L"Same as output · ") + wxh(g_set.fs_height * 4 / 3, g_set.fs_height);
                 int i = std::clamp((int)std::lround(f * (kScaleCount - 1)), 0, kScaleCount - 1);
-                if (i == 0) return L"跟随输出";
+                if (i == 0) return T(L"跟随输出", L"Follow output");
                 wchar_t b[48];
                 swprintf(b, 48, L"%g× · %s", kScales[i], wxh((int)std::lround(640 * kScales[i]), (int)std::lround(480 * kScales[i])).c_str());
                 return b;
             };
             v.push_back(r);
         }
-        seg(5, L"抗锯齿", L"柔化边缘锯齿",
-            L"在最终画面上做后处理抗锯齿。SMAA 按边缘形状混合，文字与贴图保持清晰；FXAA 柔化所有高对比边缘，画面稍软。",
-            {L"关", L"FXAA", L"SMAA"}, []() { return g_set.aa ? (g_set.aa_method == 1 ? 1 : 2) : 0; },
+        seg(5, T(L"抗锯齿", L"Anti-aliasing"), T(L"柔化边缘锯齿", L"Smooths jagged edges"),
+            T(L"在最终画面上做后处理抗锯齿。SMAA 按边缘形状混合，文字与贴图保持清晰；FXAA 柔化所有高对比边缘，画面稍软。", L"Post-process anti-aliasing on the final picture. SMAA follows the shape of edges and keeps text and textures sharp; FXAA softens every high-contrast edge, a little blurrier."),
+            {T(L"关", L"Off"), L"FXAA", L"SMAA"}, []() { return g_set.aa ? (g_set.aa_method == 1 ? 1 : 2) : 0; },
             [](int i) {
                 g_set.aa = i != 0;
                 if (i) g_set.aa_method = i;
                 changed();
             });
-        seg(6, L"各向异性过滤", L"斜看的地面更清晰", L"斜看的地面与墙面贴图更清晰、移动时较少闪烁。关＝与 Xbox 相同。",
-            {L"关", L"2×", L"4×", L"8×", L"16×"},
+        seg(6, T(L"各向异性过滤", L"Anisotropic filtering"), T(L"斜看的地面更清晰", L"Sharper ground at slanted angles"), T(L"斜看的地面与墙面贴图更清晰、移动时较少闪烁。关＝与 Xbox 相同。", L"Ground and walls seen at a slant look sharper and shimmer less. Off = as on the Xbox."),
+            {T(L"关", L"Off"), L"2×", L"4×", L"8×", L"16×"},
             []() {
                 for (int i = 0; i < 5; i++)
                     if (sm2ini::kAnisotropy[i] == g_set.anisotropy) return i;
                 return 3;
             },
             [](int i) { g_set.anisotropy = sm2ini::kAnisotropy[i]; changed(); });
-        toggle(53, L"运动模糊", L"游戏自带的全屏运动模糊", L"高速移动和部分剧情时出现的全屏运动模糊。开＝原版。", &g_set.motion_blur);
-        toggle(54, L"景深", L"远处稍微模糊", L"对焦在画面中央，远处稍微模糊；HUD 不受影响。原版没有这个效果。", &g_set.dof);
-        toggle(63, L"显示帧率", L"画面左上角显示 FPS 与帧时间", L"每半秒更新一次：每秒画面数与平均每帧毫秒数。截图（F12）里不会出现。",
+        toggle(53, T(L"运动模糊", L"Motion blur"), T(L"游戏自带的全屏运动模糊", L"The game's own full-screen motion blur"), T(L"高速移动和部分剧情时出现的全屏运动模糊。开＝原版。", L"Full-screen blur at high speed and in some cutscenes. On = original."), &g_set.motion_blur);
+        toggle(54, T(L"景深", L"Depth of field"), T(L"远处稍微模糊", L"Slight blur in the distance"), T(L"对焦在画面中央，远处稍微模糊；HUD 不受影响。原版没有这个效果。", L"Focuses on the centre of the screen and blurs the distance slightly; the HUD is not affected. Not in the original."), &g_set.dof);
+        toggle(63, T(L"显示帧率", L"Show frame rate"), T(L"画面左上角显示 FPS 与帧时间", L"FPS and frame time in the top-left corner"), T(L"每半秒更新一次：每秒画面数与平均每帧毫秒数。截图（F12）里不会出现。", L"Updates every half second: frames per second and average milliseconds per frame. Not in screenshots (F12)."),
                &g_set.fps_overlay);
         break;
     case kControls: {
-        toggle(45, L"游戏界面鼠标", L"", L"用鼠标操作游戏原有菜单，在起名画面可直接打字。", &g_set.ui_mouse);
+        toggle(45, T(L"游戏界面鼠标", L"Mouse in game menus"), L"", T(L"用鼠标操作游戏原有菜单，在起名画面可直接打字。", L"Use the mouse in the game's own menus, and type directly on the name entry screen."), &g_set.ui_mouse);
         Row pm;
-        pm.id = 15; pm.kind = kAction; pm.label = L"手柄按键设置";
+        pm.id = 15; pm.kind = kAction; pm.label = T(L"手柄按键设置", L"Controller bindings");
         const bool sdl = !strncmp(gamepads::backend(), "SDL", 3);
-        pm.sub = g_pads ? L"已连接：" + pads_text() + L" · 改每个动作用哪个键"
-                        : std::wstring(sdl ? L"Xbox、PlayStation、Switch Pro 等手柄（USB 或蓝牙），插上就能用"
-                                           : L"Xbox / PS4 / PS5 手柄（USB 或蓝牙），插上就能用");
-        pm.hint = L"所有手柄共用一套设置，默认与 Xbox 原版相同，按位置对应：下方的键＝A（PS 的 ×、Switch 的 B），右＝B，左＝X，上＝Y；"
-                  L"L1 / R1 对应白键 / 黑键，Options / ＋＝START，Share / Create / －或触控板＝BACK。都会震动。";
+        pm.sub = g_pads ? T(L"已连接：", L"Connected: ") + pads_text() + T(L" · 改每个动作用哪个键", L" · choose the button for each action")
+                        : std::wstring(sdl ? T(L"Xbox、PlayStation、Switch Pro 等手柄（USB 或蓝牙），插上就能用", L"Xbox, PlayStation, Switch Pro and more · USB or Bluetooth")
+                                           : T(L"Xbox / PS4 / PS5 手柄（USB 或蓝牙），插上就能用", L"Xbox / PS4 / PS5 controllers · USB or Bluetooth"));
+        pm.hint = T(L"所有手柄共用一套设置，默认与 Xbox 原版相同，按位置对应：下方的键＝A（PS 的 ×、Switch 的 B），右＝B，左＝X，上＝Y；"
+                  L"L1 / R1 对应白键 / 黑键，Options / ＋＝START，Share / Create / －或触控板＝BACK。都会震动。", L"One layout for all controllers, matched by position: bottom = A (× on PS, B on Switch), right = B, left = X, top = Y; L1 / R1 = White / Black, Options / + = START, Share / Create / − / touchpad = BACK. All rumble.");
         pm.act = []() { padp_open(); };
         v.push_back(pm);
         Row k;
-        k.id = 14; k.kind = kAction; k.label = L"键盘按键设置"; k.sub = L"每个动作可绑定两个按键（含鼠标键、滚轮）"; k.ready = kReadyKeys;
-        k.hint = L"默认参考现代蜘蛛侠：WASD 移动、空格跳跃、左键或 E 攻击、右键或 F 蛛丝、左 Ctrl 闪避/吸附、左 Shift 冲刺、鼠标侧键 1 或 C 摆荡、Q 蜘蛛反射、中键锁定视角、Z 视角复位、R 观察、Tab 地图、Esc 暂停。";
+        k.id = 14; k.kind = kAction; k.label = T(L"键盘按键设置", L"Keyboard bindings"); k.sub = T(L"每个动作可绑定两个按键（含鼠标键、滚轮）", L"Two keys per action (mouse buttons and the wheel too)"); k.ready = kReadyKeys;
+        k.hint = T(L"默认参考现代蜘蛛侠：WASD 移动、空格跳跃、左键或 E 攻击、右键或 F 蛛丝、左 Ctrl 闪避/吸附、左 Shift 冲刺、鼠标侧键 1 或 C 摆荡、Q 蜘蛛反射、中键锁定视角、Z 视角复位、R 观察、Tab 地图、Esc 暂停。", L"Modern-style defaults: WASD move, Space jump, left click / E attack, right click / F web, Left Ctrl dodge, Left Shift sprint, Mouse 4 / C swing, Q reflexes, wheel click lock camera, Z centre, R look, Tab map, Esc pause.");
         k.act = []() { keys_open(); };
         v.push_back(k);
-        seg(61, L"按一下切换", L"冲刺（LT）、摆荡（RT）不用一直按住",
-            L"选中的动作按一下开始、再按一下停止，键鼠与手柄都适用。打开菜单或进入游戏自己的页面时自动放开。关＝原版（按住）。",
-            {L"关", L"冲刺", L"摆荡", L"两者"}, []() { return (g_set.toggle_sprint ? 1 : 0) + (g_set.toggle_swing ? 2 : 0); },
+        seg(61, T(L"按一下切换", L"Toggle instead of hold"), T(L"冲刺（LT）、摆荡（RT）不用一直按住", L"No need to hold sprint (LT) or swing (RT)"),
+            T(L"选中的动作按一下开始、再按一下停止，键鼠与手柄都适用。打开菜单或进入游戏自己的页面时自动放开。关＝原版（按住）。", L"The chosen actions start with one press and stop with the next, on keyboard and controller; released when a menu or game page opens. Off = original (hold)."),
+            {T(L"关", L"Off"), T(L"冲刺", L"Sprint"), T(L"摆荡", L"Swing"), T(L"两者", L"Both")}, []() { return (g_set.toggle_sprint ? 1 : 0) + (g_set.toggle_swing ? 2 : 0); },
             [](int i) { g_set.toggle_sprint = (i & 1) != 0; g_set.toggle_swing = (i & 2) != 0; changed(); });
-        seg(46, L"按键提示", L"游戏提示里显示哪种设备的按键",
-            L"自动：跟着最后用的设备切换，键鼠显示你绑定的键，PS 与 Xbox 手柄显示各自的按钮。原版：保留游戏原来的初代 Xbox 按钮图示。",
-            {L"自动", L"键鼠", L"PS", L"Xbox", L"原版"}, []() { return static_cast<int>(g_set.prompt_icons); },
+        seg(46, T(L"按键提示", L"Button prompts"), T(L"游戏提示里显示哪种设备的按键", L"Which device's buttons the game's prompts show"),
+            T(L"自动：跟着最后用的设备切换，键鼠显示你绑定的键，PS 与 Xbox 手柄显示各自的按钮。原版：保留游戏原来的初代 Xbox 按钮图示。", L"Auto: follows the device you used last: your keys for keyboard and mouse, each controller's own buttons for PS and Xbox. Original: the game's original Xbox pictures."),
+            {T(L"自动", L"Auto"), T(L"键鼠", L"Keyboard"), L"PS", L"Xbox", T(L"原版", L"Original")}, []() { return static_cast<int>(g_set.prompt_icons); },
             [](int i) { g_set.prompt_icons = static_cast<sm2prompt::Mode>(i); changed(); });
-        toggle(11, L"鼠标视角", L"鼠标直接转动镜头",
-               L"游戏窗口在前台时由鼠标转动镜头（隐藏光标）。按住 Alt 可暂时放开鼠标，切到别的窗口也会自动放开。",
+        toggle(11, T(L"鼠标视角", L"Mouse camera"), T(L"鼠标直接转动镜头", L"The mouse turns the camera"),
+               T(L"游戏窗口在前台时由鼠标转动镜头（隐藏光标）。按住 Alt 可暂时放开鼠标，切到别的窗口也会自动放开。", L"While the game is in front, the mouse turns the camera (cursor hidden). Hold Alt to free the mouse; switching windows frees it too."),
                &g_set.mouse_look, kReadyMouse);
-        range(12, L"鼠标灵敏度", L"1 倍时每 1000 个鼠标计数转约 46°。", &g_set.mouse_camera.scale, 0.1f, 6.0f, 0.05f,
+        range(12, T(L"鼠标灵敏度", L"Mouse sensitivity"), T(L"1 倍时每 1000 个鼠标计数转约 46°。", L"At 1x, 1000 mouse counts turn about 46 degrees."), &g_set.mouse_camera.scale, 0.1f, 6.0f, 0.05f,
               [](float x) { return fmt2(L"%.2f×", x); }, kReadyMouse);
-        toggle(13, L"鼠标上下反转", L"向上移动鼠标时镜头向下", L"打开后，鼠标往上移时镜头向下（飞行游戏的习惯）。", &g_set.mouse_invert, kReadyMouse);
+        toggle(13, T(L"鼠标上下反转", L"Invert mouse"), T(L"向上移动鼠标时镜头向下", L"Moving the mouse up looks down"), T(L"打开后，鼠标往上移时镜头向下（飞行游戏的习惯）。", L"On: moving the mouse up turns the camera down (as in flight games)."), &g_set.mouse_invert, kReadyMouse);
         break;
     }
     case kCamera:
-        seg(50, L"镜头构图", L"跑动、摆荡、爬墙时的镜头",
-            L"原版：镜头看腰部，准星落在主角身上。抬高：看向头顶上方，主角在画面下方，准星指向前方。越肩：再往右偏，主角在左边，准星最不会被挡。剧情和战斗锁定始终用原版镜头。",
-            {L"原版", L"抬高", L"越肩"}, []() { return g_set.cam_framing; },
+        seg(50, T(L"镜头构图", L"Camera framing"), T(L"跑动、摆荡、爬墙时的镜头", L"The camera when running, swinging and climbing"),
+            T(L"原版：镜头看腰部，准星落在主角身上。抬高：看向头顶上方，主角在画面下方，准星指向前方。越肩：再往右偏，主角在左边，准星最不会被挡。剧情和战斗锁定始终用原版镜头。", L"Original: aims at the waist, the crosshair sits on Spider-Man. Raised: aims above his head, the crosshair points ahead. Over the shoulder: also shifted right, so he rarely blocks it. Cutscenes and lock-on use the original."),
+            {T(L"原版", L"Original"), T(L"抬高", L"Raised"), T(L"越肩", L"Over the shoulder")}, []() { return g_set.cam_framing; },
             [](int i) { g_set.cam_framing = i; changed(); });
-        range(51, L"镜头距离", L"100% 为当前构图的预设距离。贴墙时会自动拉近。", &g_set.cam_distance, 0.8f, 1.5f, 0.05f,
+        range(51, T(L"镜头距离", L"Camera distance"), T(L"100% 为当前构图的预设距离。贴墙时会自动拉近。", L"100% uses the preset distance. The camera moves in near walls."), &g_set.cam_distance, 0.8f, 1.5f, 0.05f,
               [](float x) { return fmt2(L"%.0f%%", x * 100); });
-        range(52, L"视野", L"按 4:3 等效水平角度调整；宽屏向两侧扩展视野。", &g_set.camera_options.view,
+        range(52, T(L"视野", L"Field of view"), T(L"按 4:3 等效水平角度调整；宽屏向两侧扩展视野。", L"Set as the 4:3 horizontal angle; widescreen extends the view to the sides."), &g_set.camera_options.view,
               75, 110, 1, [](float x) { return fmt2(L"%.0f°", x); });
-        seg(16, L"镜头自动回正", L"", L"鼠标停下、角色持续奔跑或摆荡后，镜头慢慢转回身后。右摇杆沿用原版。",
-            {L"关", L"奔跑后缓慢回正", L"原版"}, []() { return static_cast<int>(g_set.mouse_camera.recenter); },
+        seg(16, T(L"镜头自动回正", L"Camera recentring"), L"", T(L"鼠标停下、角色持续奔跑或摆荡后，镜头慢慢转回身后。右摇杆沿用原版。", L"After the mouse stops while you keep running or swinging, the camera slowly turns back behind you. The right stick works as in the original."),
+            {T(L"关", L"Off"), T(L"奔跑后缓慢回正", L"After running"), T(L"原版", L"Original")}, []() { return static_cast<int>(g_set.mouse_camera.recenter); },
             [](int i) { g_set.mouse_camera.recenter = static_cast<sm2mouse::Recenter>(i); changed(); }, kReadyMouse);
-        toggle(18, L"屏幕准星", L"", L"用鼠标转动镜头时显示准星。", &g_set.crosshair, kReadyMouse);
-        seg(19, L"蛛网瞄准", L"", L"鼠标控制镜头时，右键和 F 使用这个选项。手柄沿用游戏的瞄准。",
-            {L"准星", L"原版"}, []() { return g_set.web_aim_crosshair ? 0 : 1; },
+        toggle(18, T(L"屏幕准星", L"On-screen crosshair"), L"", T(L"用鼠标转动镜头时显示准星。", L"Shows a crosshair while the mouse turns the camera."), &g_set.crosshair, kReadyMouse);
+        seg(19, T(L"蛛网瞄准", L"Web aiming"), L"", T(L"鼠标控制镜头时，右键和 F 使用这个选项。手柄沿用游戏的瞄准。", L"Used by right click and F while the mouse controls the camera. Controllers keep the game's own aiming."),
+            {T(L"准星", L"Crosshair"), T(L"原版", L"Original")}, []() { return g_set.web_aim_crosshair ? 0 : 1; },
             [](int i) { g_set.web_aim_crosshair = i == 0; changed(); }, kReadyMouse);
-        range(65, L"右摇杆灵敏度", L"手柄转动镜头的速度。100%＝原版；高于 100% 时摇杆不用推到底就到最快。上下、左右反转在游戏自己的选项里。",
+        range(65, T(L"右摇杆灵敏度", L"Right stick sensitivity"), T(L"手柄转动镜头的速度。100%＝原版；高于 100% 时摇杆不用推到底就到最快。上下、左右反转在游戏自己的选项里。", L"Controller camera speed. 100% = original; above 100%, full speed comes before the stick is pushed all the way. Inverting the axes is in the game's own options."),
               &g_set.pad_rs_sens, 0.5f, 2.0f, 0.05f, [](float x) { return fmt2(L"%.0f%%", x * 100); });
-        range(66, L"摇杆死区", L"摇杆回中后仍有微小漂移时调高。0%＝只用游戏自带的死区；左右摇杆都适用。",
-              &g_set.pad_deadzone, 0.0f, 0.3f, 0.01f, [](float x) { return x <= 0.001f ? std::wstring(L"游戏自带") : fmt2(L"%.0f%%", x * 100); });
+        range(66, T(L"摇杆死区", L"Stick dead zone"), T(L"摇杆回中后仍有微小漂移时调高。0%＝只用游戏自带的死区；左右摇杆都适用。", L"Raise it if a centred stick still drifts slightly. 0% = only the game's own dead zone; applies to both sticks."),
+              &g_set.pad_deadzone, 0.0f, 0.3f, 0.01f, [](float x) { return x <= 0.001f ? std::wstring(T(L"游戏自带", L"Game's own")) : fmt2(L"%.0f%%", x * 100); });
         break;
     case kAudio:
-        range(20, L"主音量", L"游戏的整体音量。", &g_set.volume, 0.0f, 1.0f, 0.01f,
+        range(20, T(L"主音量", L"Master volume"), T(L"游戏的整体音量。", L"The game's overall volume."), &g_set.volume, 0.0f, 1.0f, 0.01f,
               [](float x) { return std::to_wstring((int)std::lround(x * 100)) + L"%"; });
-        toggle(21, L"混响", L"重现 Xbox 的房间混响（I3DL2）", L"按游戏的设定重现 Xbox 的房间混响效果。", &g_set.reverb);
-        range(22, L"混响强度", L"混响的音量。100%＝原版。", &g_set.reverb_gain, 0.0f, 2.0f, 0.05f,
+        toggle(21, T(L"混响", L"Reverb"), T(L"重现 Xbox 的房间混响（I3DL2）", L"Recreates the Xbox room reverb (I3DL2)"), T(L"按游戏的设定重现 Xbox 的房间混响效果。", L"The Xbox's room reverb, as the game sets it."), &g_set.reverb);
+        range(22, T(L"混响强度", L"Reverb level"), T(L"混响的音量。100%＝原版。", L"The reverb's volume. 100% = original."), &g_set.reverb_gain, 0.0f, 2.0f, 0.05f,
               [](float x) { return std::to_wstring((int)std::lround(x * 100)) + L"%"; });
-        seg(23, L"扬声器", L"耳机、电视选立体声", L"立体声：耳机、音箱、电视都能听到全部声音（建议）。5.1：只有真的接了 5.1 环绕音箱时才选。",
-            {L"立体声", L"5.1"}, []() { return g_set.speakers == 6 ? 1 : 0; },
+        seg(23, T(L"扬声器", L"Speakers"), T(L"耳机、电视选立体声", L"Stereo for headphones and TVs"), T(L"立体声：耳机、音箱、电视都能听到全部声音（建议）。5.1：只有真的接了 5.1 环绕音箱时才选。", L"Stereo: headphones, speakers and TVs play every sound (recommended). 5.1: only with real 5.1 surround speakers connected."),
+            {T(L"立体声", L"Stereo"), L"5.1"}, []() { return g_set.speakers == 6 ? 1 : 0; },
             [](int i) { g_set.speakers = i ? 6 : 2; changed(); });
-        toggle(64, L"切到别的窗口时静音", L"游戏不在前台时没有声音", L"切换到其他视窗或最小化时静音，回到游戏后恢复。", &g_set.mute_unfocused);
+        toggle(64, T(L"切到别的窗口时静音", L"Mute in the background"), T(L"游戏不在前台时没有声音", L"No sound when the game is not in front"), T(L"切换到其他视窗或最小化时静音，回到游戏后恢复。", L"Muted when you switch to another window or minimise; restored when you come back."), &g_set.mute_unfocused);
         break;
     case kSystem: {
-        seg(30, L"游戏语言", L"简体中文在「文件」页安装", L"简体中文版在「文件 › 游戏文件与简体中文版」里由语言补丁生成（lang\\zh-Hans）。",
+        seg(30, T(L"游戏语言", L"Game language"), T(L"简体中文在「文件」页安装", L"Simplified Chinese is installed on the Files page"), T(L"简体中文版在「文件 › 游戏文件与简体中文版」里由语言补丁生成（lang\\zh-Hans）。", L"The Simplified Chinese version is built from the language patch under “Files › Game files & Simplified Chinese” (lang\\zh-Hans)."),
             {L"简体中文", L"English"}, []() { return g_set.game_language == "zh-Hans" ? 0 : 1; },
             [](int i) { g_set.game_language = i == 0 ? "zh-Hans" : "en"; changed(); }, kReadyLanguage);
-        seg(35, L"字幕底框", L"简体中文字幕的背景样式", L"无：透明描边。半透明：柔和深蓝底条（建议）。深色：高对比影院黑底框。",
-            {L"无", L"半透明", L"深色"}, []() { return g_set.sub_bg; },
+        seg(35, T(L"字幕底框", L"Subtitle backdrop"), T(L"简体中文字幕的背景样式", L"Background of the Chinese subtitles"), T(L"无：透明描边。半透明：柔和深蓝底条（建议）。深色：高对比影院黑底框。", L"Off: outlined text only. Translucent: a soft dark-blue bar (recommended). Dark: a high-contrast black box."),
+            {T(L"无", L"Off"), T(L"半透明", L"Translucent"), T(L"深色", L"Dark")}, []() { return g_set.sub_bg; },
             [](int i) { g_set.sub_bg = i; changed(); });
-        seg(36, L"字幕大小", L"简体中文字幕字号", L"可在游戏暂停菜单里实时预览和调整。",
-            {L"小", L"标准", L"大"}, []() { return g_set.sub_size; },
+        seg(36, T(L"字幕大小", L"Subtitle size"), T(L"简体中文字幕字号", L"Size of the Chinese subtitles"), T(L"可在游戏暂停菜单里实时预览和调整。", L"Can be previewed and changed live in the game's pause menu."),
+            {T(L"小", L"Small"), T(L"标准", L"Standard"), T(L"大", L"Large")}, []() { return g_set.sub_size; },
             [](int i) { g_set.sub_size = i; changed(); });
-        seg(37, L"字幕位置", L"字幕距画面底部的高度", L"出现教学卡时字幕会自动上移避让。",
-            {L"偏低", L"标准", L"偏高"}, []() { return g_set.sub_pos; },
+        seg(37, T(L"字幕位置", L"Subtitle position"), T(L"字幕距画面底部的高度", L"Height above the bottom of the screen"), T(L"出现教学卡时字幕会自动上移避让。", L"Subtitles move up out of the way of tutorial cards."),
+            {T(L"偏低", L"Low"), T(L"标准", L"Standard"), T(L"偏高", L"High")}, []() { return g_set.sub_pos; },
             [](int i) { g_set.sub_pos = i; changed(); });
-        seg(31, L"启动器主题", L"Ctrl+T 一键切换", L"深色：曜石黑。浅色：暖灰。右上角的按钮也能一键切换。", {L"深色", L"浅色"},
+        seg(31, T(L"启动器主题", L"Launcher theme"), T(L"Ctrl+T 一键切换", L"Ctrl+T switches"), T(L"深色：曜石黑。浅色：暖灰。右上角的按钮也能一键切换。", L"Dark: obsidian black. Light: warm grey. The button at the top right switches too."), {T(L"深色", L"Dark"), T(L"浅色", L"Light")},
             []() { return g_set.light ? 1 : 0; },
             [](int i) {
                 g_set.light = i == 1;
                 g_theme->to(g_set.light ? 1.0f : 0.0f);
                 changed();
             });
-        toggle(38, L"快速读取", L"读取画面与街区载入更快", L"游戏读取光盘数据时，一块数据到了就读下一块，不再像 Xbox 那样每块固定等 30 毫秒。关＝原版行为。", &g_set.fast_loading);
-        toggle(32, L"开始游戏后关闭启动器", L"关闭则游戏结束后回到这里", L"关：开始游戏后启动器最小化，游戏结束后自动回来。", &g_set.close_after);
+        seg(39, T(L"启动器语言", L"Launcher language"), T(L"Launcher language", L"启动器语言"), T(L"自动：跟随 Windows 的显示语言（中文系统用简体中文，其他用英文）。游戏的语言在上面的「游戏语言」。", L"Auto: follows the Windows display language (Simplified Chinese on Chinese Windows, English otherwise). The game's language is “Game language” above."),
+            {T(L"自动", L"Auto"), L"简体中文", L"English"},
+            []() { return g_set.ui_language == "zh-Hans" ? 1 : g_set.ui_language == "en" ? 2 : 0; },
+            [](int i) {
+                g_set.ui_language = i == 1 ? "zh-Hans" : i == 2 ? "en" : "auto";
+                g_ui_en = ui_language_is_english(g_set.ui_language.c_str());
+                changed();
+            });
+        toggle(38, T(L"快速读取", L"Fast loading"), T(L"读取画面与街区载入更快", L"Faster loading screens and city streaming"), T(L"游戏读取光盘数据时，一块数据到了就读下一块，不再像 Xbox 那样每块固定等 30 毫秒。关＝原版行为。", L"When the game reads disc data it asks for the next block as soon as one arrives, instead of waiting a fixed 30 ms per block as on the Xbox. Off = original behaviour."), &g_set.fast_loading);
+        toggle(32, T(L"开始游戏后关闭启动器", L"Close the launcher after starting"), T(L"关闭则游戏结束后回到这里", L"Off: come back here after the game"), T(L"关：开始游戏后启动器最小化，游戏结束后自动回来。", L"Off: the launcher minimises when the game starts and comes back when it ends."), &g_set.close_after);
         Row d;
-        d.id = 34; d.kind = kAction; d.label = L"还原默认设置"; d.sub = L"主题与启动器选项保留";
-        d.hint = L"把画面、操作与音频设置还原成默认值。按两次确认。";
+        d.id = 34; d.kind = kAction; d.label = T(L"还原默认设置", L"Restore default settings"); d.sub = T(L"主题与启动器选项保留", L"Keeps the theme and launcher options");
+        d.hint = T(L"把画面、操作与音频设置还原成默认值。按两次确认。", L"Resets display, control and audio settings to their defaults. Press twice to confirm.");
         d.act = []() {
             RowAnim &a = ra(34);
             if (g_time < a.confirm_until) { a.confirm_until = 0; reset_defaults(); }
@@ -927,52 +968,52 @@ std::vector<Row> make_rows(int page)
     }
     case kFiles: {
         Row g;
-        g.id = 55; g.kind = kAction; g.label = L"游戏文件与简体中文版";
-        g.sub = g_xbe == kXbeOk ? L"World 版已就绪 · 可安装或更新简体中文版" : L"第一次使用：选择你的光盘镜像（ISO）";
-        g.hint = L"选择你自己的 Spider-Man 2（World）光盘镜像或游戏资料夹，并由语言补丁生成简体中文版。";
+        g.id = 55; g.kind = kAction; g.label = T(L"游戏文件与简体中文版", L"Game files & Simplified Chinese");
+        g.sub = g_xbe == kXbeOk ? T(L"World 版已就绪 · 可安装或更新简体中文版", L"World version ready · install or update Simplified Chinese") : T(L"第一次使用：选择你的光盘镜像（ISO）", L"First run: choose your disc image (ISO)");
+        g.hint = T(L"选择你自己的 Spider-Man 2（World）光盘镜像或游戏资料夹，并由语言补丁生成简体中文版。", L"Choose your own Spider-Man 2 (World) disc image or game folder, and build the Simplified Chinese version from the language patch.");
         g.act = []() { setup_open(false); };
         v.push_back(g);
         Row s;
-        s.id = 33; s.kind = kAction; s.label = L"打开存档文件夹"; s.sub = L"savedata\\  （Xbox 硬盘）";
-        s.hint = L"游戏的存档与设置都在 savedata 文件夹里（模拟的 Xbox 硬盘）。";
+        s.id = 33; s.kind = kAction; s.label = T(L"打开存档文件夹", L"Open the saves folder"); s.sub = T(L"savedata\\  （Xbox 硬盘）", L"savedata\\  (Xbox hard disk)");
+        s.hint = T(L"游戏的存档与设置都在 savedata 文件夹里（模拟的 Xbox 硬盘）。", L"The game's saves and settings are in the savedata folder (the emulated Xbox hard disk).");
         s.act = []() { open_folder(g_dir + L"\\savedata"); };
         v.push_back(s);
         Row sh;
-        sh.id = 62; sh.kind = kAction; sh.label = L"打开截图文件夹"; sh.sub = L"游戏中按 F12 截图（screenshots\\）";
-        sh.hint = L"F12 保存当前画面（输出分辨率，含 HUD），文件名是日期时间。";
+        sh.id = 62; sh.kind = kAction; sh.label = T(L"打开截图文件夹", L"Open the screenshots folder"); sh.sub = T(L"游戏中按 F12 截图（screenshots\\）", L"Press F12 in game to take one (screenshots\\)");
+        sh.hint = T(L"F12 保存当前画面（输出分辨率，含 HUD），文件名是日期时间。", L"F12 saves the current picture (at the output resolution, with the HUD), named by date and time.");
         sh.act = []() { open_folder(g_dir + L"\\screenshots"); };
         v.push_back(sh);
         Row b;
-        b.id = 56; b.kind = kAction; b.label = L"备份存档"; b.sub = backups_sub();
-        b.hint = L"把整个 savedata 文件夹复制到 backups\\savedata-日期时间。游戏运行时不能备份。";
+        b.id = 56; b.kind = kAction; b.label = T(L"备份存档", L"Back up saves"); b.sub = backups_sub();
+        b.hint = T(L"把整个 savedata 文件夹复制到 backups\\savedata-日期时间。游戏运行时不能备份。", L"Copies the whole savedata folder to backups\\savedata-date-time. Not while the game is running.");
         b.act = []() { backup_saves(); };
         v.push_back(b);
         Row rs;
-        rs.id = 57; rs.kind = kAction; rs.label = L"还原存档…"; rs.sub = L"从 backups 里选一份备份";
-        rs.hint = L"选中的备份会取代现在的 savedata；现在的存档先另存一份（before-restore），旧文件夹移到资源回收筒。";
+        rs.id = 57; rs.kind = kAction; rs.label = T(L"还原存档…", L"Restore saves…"); rs.sub = T(L"从 backups 里选一份备份", L"Pick a backup from backups");
+        rs.hint = T(L"选中的备份会取代现在的 savedata；现在的存档先另存一份（before-restore），旧文件夹移到资源回收筒。", L"The chosen backup replaces the current savedata; the current saves are backed up first (before-restore) and the old folder goes to the Recycle Bin.");
         rs.act = []() { restore_saves(); };
         v.push_back(rs);
         Row u;
-        u.id = 58; u.kind = kAction; u.label = L"检查更新"; u.sub = update_sub(); u.ready = up_available();
-        if (!u.ready) u.chip = L"未设定";
-        u.hint = up_available() ? L"向 GitHub 读取最新发布的版本号。有新版本时按下打开下载页；不会自动下载或安装。"
-                                : L"自行编译的版本没有更新来源：CMake 设 SM2_UPDATE_REPO=owner/repo 后开放。";
+        u.id = 58; u.kind = kAction; u.label = T(L"检查更新", L"Check for updates"); u.sub = update_sub(); u.ready = up_available();
+        if (!u.ready) u.chip = T(L"未设定", L"Not set");
+        u.hint = up_available() ? T(L"向 GitHub 读取最新发布的版本号。有新版本时按下打开下载页；不会自动下载或安装。", L"Reads the latest release number from GitHub. When there is a newer one, press to open the download page; nothing is downloaded or installed automatically.")
+                                : T(L"自行编译的版本没有更新来源：CMake 设 SM2_UPDATE_REPO=owner/repo 后开放。", L"Self-built copies have no update source: set SM2_UPDATE_REPO=owner/repo in CMake to enable it.");
         u.act = []() { update_action(); };
         v.push_back(u);
-        toggle(59, L"自动检查更新", L"每天最多一次，只读取最新版本号",
-               L"打开后，启动器每天最多向 GitHub 查询一次最新版本号（不传送任何个人资料），有新版本时提示。", &g_set.update_check,
+        toggle(59, T(L"自动检查更新", L"Check for updates automatically"), T(L"每天最多一次，只读取最新版本号", L"At most once a day, reads only the latest version number"),
+               T(L"打开后，启动器每天最多向 GitHub 查询一次最新版本号（不传送任何个人资料），有新版本时提示。", L"On: the launcher asks GitHub for the latest version number at most once a day (no personal data is sent) and tells you about a new one."), &g_set.update_check,
                up_available());
-        if (!up_available()) v.back().chip = L"未设定";
+        if (!up_available()) v.back().chip = T(L"未设定", L"Not set");
         Row rp;
-        rp.id = 60; rp.kind = kAction; rp.label = L"生成问题报告"; rp.sub = L"打包记录、设置与系统信息，回报问题用";
-        rp.hint = L"在 reports 文件夹生成压缩包（sm2.log、sm2.ini、崩溃转储与系统信息；路径会隐去），并打开 GitHub 问题页。上传前可以先打开检查。";
+        rp.id = 60; rp.kind = kAction; rp.label = T(L"生成问题报告", L"Make a problem report"); rp.sub = T(L"打包记录、设置与系统信息，回报问题用", L"Packs logs, settings and system info for a bug report");
+        rp.hint = T(L"在 reports 文件夹生成压缩包（sm2.log、sm2.ini、崩溃转储与系统信息；路径会隐去），并打开 GitHub 问题页。上传前可以先打开检查。", L"Zips sm2.log, sm2.ini, crash dumps and system info into the reports folder (paths hidden) and opens the GitHub issue page. You can check the zip before uploading.");
         rp.act = []() { make_report(); };
         v.push_back(rp);
         break;
     }
     }
     for (Row &r : v)
-        if (!r.ready && r.chip.empty()) r.chip = L"开发中";
+        if (!r.ready && r.chip.empty()) r.chip = T(L"开发中", L"In progress");
     return v;
 }
 
@@ -1035,7 +1076,7 @@ void open_folder(const std::wstring &d)
 {
     if (!g_dry) SHCreateDirectoryExW(nullptr, d.c_str(), nullptr);
     if (!g_dry) ShellExecuteW(g_hwnd, L"open", d.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    toast(L"已打开 " + d.substr(d.find_last_of(L"\\/") + 1));
+    toast(T(L"已打开 ", L"Opened ") + d.substr(d.find_last_of(L"\\/") + 1));
 }
 
 void reset_defaults()
@@ -1043,6 +1084,7 @@ void reset_defaults()
     Settings keep = g_set;
     g_set = Settings();
     g_set.light = keep.light;
+    g_set.ui_language = keep.ui_language;
     g_set.close_after = keep.close_after;
     g_set.game_language = keep.game_language;
     g_set.game_path = keep.game_path;
@@ -1051,7 +1093,7 @@ void reset_defaults()
     g_set.update_latest = keep.update_latest;
     g_set.other = keep.other;
     changed();
-    toast(L"已还原默认设置");
+    toast(T(L"已还原默认设置", L"Default settings restored"));
 }
 
 void select_page(int p)
@@ -1081,25 +1123,25 @@ struct Cmd {
 std::vector<Cmd> commands()
 {
     return {
-        {L"开始游戏", L"start play kaishi youxi", L"游戏", []() { launch(); }},
-        {g_set.fullscreen ? L"切换到窗口模式" : L"切换到全屏模式", L"fullscreen window quanping chuangkou", L"画面",
-         []() { g_set.fullscreen = !g_set.fullscreen; changed(); toast(g_set.fullscreen ? L"已切换到全屏" : L"已切换到窗口"); }},
-        {g_set.light ? L"切换到深色主题" : L"切换到浅色主题", L"theme dark light zhuti", L"外观", []() { set_theme(!g_set.light); }},
-        {L"打开存档文件夹", L"save savedata cundang", L"文件", []() { open_folder(g_dir + L"\\savedata"); }},
-        {L"打开截图文件夹", L"screenshot jietu f12", L"文件", []() { open_folder(g_dir + L"\\screenshots"); }},
-        {L"打开游戏日志 sm2.log", L"log rizhi", L"文件",
+        {T(L"开始游戏", L"Start game"), L"start play kaishi youxi", T(L"游戏", L"Game"), []() { launch(); }},
+        {g_set.fullscreen ? T(L"切换到窗口模式", L"Switch to windowed") : T(L"切换到全屏模式", L"Switch to fullscreen"), L"fullscreen window quanping chuangkou", T(L"画面", L"Display"),
+         []() { g_set.fullscreen = !g_set.fullscreen; changed(); toast(g_set.fullscreen ? T(L"已切换到全屏", L"Switched to fullscreen") : T(L"已切换到窗口", L"Switched to windowed")); }},
+        {g_set.light ? T(L"切换到深色主题", L"Switch to the dark theme") : T(L"切换到浅色主题", L"Switch to the light theme"), L"theme dark light zhuti", T(L"外观", L"Appearance"), []() { set_theme(!g_set.light); }},
+        {T(L"打开存档文件夹", L"Open the saves folder"), L"save savedata cundang", T(L"文件", L"Files"), []() { open_folder(g_dir + L"\\savedata"); }},
+        {T(L"打开截图文件夹", L"Open the screenshots folder"), L"screenshot jietu f12", T(L"文件", L"Files"), []() { open_folder(g_dir + L"\\screenshots"); }},
+        {T(L"打开游戏日志 sm2.log", L"Open the game log sm2.log"), L"log rizhi", T(L"文件", L"Files"),
          []() {
              std::wstring p = g_dir + L"\\sm2.log";
-             if (!exists(p)) { toast(L"还没有 sm2.log（游戏运行后才有）", false); return; }
+             if (!exists(p)) { toast(T(L"还没有 sm2.log（游戏运行后才有）", L"No sm2.log yet (made when the game runs)"), false); return; }
              if (!g_dry) ShellExecuteW(g_hwnd, L"open", p.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-             toast(L"已打开 sm2.log");
+             toast(T(L"已打开 sm2.log", L"Opened sm2.log"));
          }},
-        {L"打开启动器所在文件夹", L"folder dir wenjianjia", L"文件", []() { open_folder(g_dir); }},
-        {L"备份存档", L"backup save beifen cundang", L"文件", []() { backup_saves(); }},
-        {L"检查更新", L"update version gengxin", L"文件", []() { update_action(); }},
-        {L"生成问题报告", L"report issue bug baogao wenti", L"文件", []() { make_report(); }},
-        {L"还原默认设置", L"reset default huanyuan", L"设置", []() { reset_defaults(); }},
-        {L"退出启动器", L"quit exit close tuichu", L"窗口", []() { if (g_hwnd) PostMessageW(g_hwnd, WM_CLOSE, 0, 0); }},
+        {T(L"打开启动器所在文件夹", L"Open the launcher's folder"), L"folder dir wenjianjia", T(L"文件", L"Files"), []() { open_folder(g_dir); }},
+        {T(L"备份存档", L"Back up saves"), L"backup save beifen cundang", T(L"文件", L"Files"), []() { backup_saves(); }},
+        {T(L"检查更新", L"Check for updates"), L"update version gengxin", T(L"文件", L"Files"), []() { update_action(); }},
+        {T(L"生成问题报告", L"Make a problem report"), L"report issue bug baogao wenti", T(L"文件", L"Files"), []() { make_report(); }},
+        {T(L"还原默认设置", L"Restore default settings"), L"reset default huanyuan", T(L"设置", L"Settings"), []() { reset_defaults(); }},
+        {T(L"退出启动器", L"Quit the launcher"), L"quit exit close tuichu", T(L"窗口", L"Window"), []() { if (g_hwnd) PostMessageW(g_hwnd, WM_CLOSE, 0, 0); }},
     };
 }
 std::vector<Cmd> filtered()
@@ -1146,16 +1188,16 @@ void launch_tick()
     if (g_launch == 1 && e > 0.75) {
         // checks done while the loader spun: start it or say why not
         g_launch_err.clear();
-        if (!g_exe_ok) g_launch_err = L"找不到 sm2.exe";
-        else if (g_xbe == kXbeMissing) { g_launch_err = L"还没有游戏文件"; select_page(kFiles); setup_open(true); }
-        else if (g_xbe == kXbeUnknown) g_launch_err = L"不支持的 default.xbe";
+        if (!g_exe_ok) g_launch_err = T(L"找不到 sm2.exe", L"sm2.exe not found");
+        else if (g_xbe == kXbeMissing) { g_launch_err = T(L"还没有游戏文件", L"No game files yet"); select_page(kFiles); setup_open(true); }
+        else if (g_xbe == kXbeUnknown) g_launch_err = T(L"不支持的 default.xbe", L"Unsupported default.xbe");
         if (g_launch_err.empty() && !g_dry) {
             save_settings();
             std::wstring exe = g_dir + L"\\sm2.exe", cmd = L"\"" + exe + L"\"";
             STARTUPINFOW si = {sizeof si};
             PROCESS_INFORMATION pi = {};
             if (!CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, FALSE, 0, nullptr, g_dir.c_str(), &si, &pi))
-                g_launch_err = L"无法启动 sm2.exe";
+                g_launch_err = T(L"无法启动 sm2.exe", L"Can't start sm2.exe");
             else {
                 CloseHandle(pi.hThread);
                 g_game = pi.hProcess;
@@ -1207,7 +1249,7 @@ std::wstring pads_text()
     add(g_npad_ps4, L"PS4");
     add(g_npad_ps3, L"PS3");
     add(g_npad_sw, L"Switch");
-    add(g_npad_other, L"其他手柄");
+    add(g_npad_other, T(L"其他手柄", L"Other"));
     return t;
 }
 
@@ -1475,7 +1517,7 @@ void paint_cover()
     paint_title(base);
     paint_spider(std::clamp((t - kDropT0) * 5, 0.0f, 1.0f)); // in front of the title when pulled down over it
     float sub = settle(t - kTitleT0 - 0.55f, 11);
-    text_fx(L"蜘蛛侠 2  ·  Xbox 世界版  ·  PC 原生移植", rect(16, base + 16, CW - 32, 20), fmt(12.5f), rgba(255, 255, 255, 0.7f), 1,
+    text_fx(T(L"蜘蛛侠 2  ·  Xbox 世界版  ·  PC 原生移植", L"Spider-Man 2  ·  Xbox World version  ·  native PC port"), rect(16, base + 16, CW - 32, 20), fmt(12.5f), rgba(255, 255, 255, 0.7f), 1,
             sub, 1 - sub, 6 * (1 - sub));
     // chips: what this start will look like (centred along the bottom)
     set_chip(g_chips[0], g_set.fps60 && kReadyFps60 ? L"60 FPS" : L"30 FPS");
@@ -1483,7 +1525,7 @@ void paint_cover()
     {
         std::vector<OutStop> st = out_stops();
         const OutStop &o = st[out_index(st)];
-        set_chip(g_chips[2], (g_set.fullscreen ? L"全屏 " : L"窗口 ") + wxh(o.w, o.h));
+        set_chip(g_chips[2], (g_set.fullscreen ? T(L"全屏 ", L"Fullscreen ") : T(L"窗口 ", L"Window ")) + wxh(o.w, o.h));
     }
     set_chip(g_chips[3], g_set.game_language == "zh-Hans" && kReadyLanguage ? L"简体中文" : L"English");
     float total = 0;
@@ -1508,12 +1550,12 @@ void paint_island()
     std::wstring compact;
     D2D1_COLOR_F dot;
     switch ((int)g_xbe) {
-    case kXbeOk: compact = L"World 版 default.xbe · 已校验"; dot = kGreen; break;
-    case kXbeChecking: compact = L"正在校验 default.xbe…"; dot = rgba(214, 160, 40); break;
-    case kXbeUnknown: compact = L"default.xbe 不是支持的版本"; dot = kAccent; break;
-    default: compact = L"找不到游戏文件（文件 › 游戏文件）"; dot = kAccent; break;
+    case kXbeOk: compact = T(L"World 版 default.xbe · 已校验", L"World default.xbe · verified"); dot = kGreen; break;
+    case kXbeChecking: compact = T(L"正在校验 default.xbe…", L"Checking default.xbe…"); dot = rgba(214, 160, 40); break;
+    case kXbeUnknown: compact = T(L"default.xbe 不是支持的版本", L"default.xbe is not a supported version"); dot = kAccent; break;
+    default: compact = T(L"找不到游戏文件（文件 › 游戏文件）", L"No game files (Files › Game files)"); dot = kAccent; break;
     }
-    if (!g_exe_ok) { compact = L"找不到 sm2.exe / sm2rt.dll"; dot = kAccent; }
+    if (!g_exe_ok) { compact = T(L"找不到 sm2.exe / sm2rt.dll", L"sm2.exe / sm2rt.dll not found"); dot = kAccent; }
     IDWriteTextFormat *f = fmt(12, 600);
     float cw = 26 + text_w(compact, f) + 12 + 46;
     float tw = 40 + text_w(g_toast_text, f) + 20;
@@ -1557,7 +1599,7 @@ void paint_island()
         g_alpha *= ma;
         icon_search(x + 22, y + 24, 13, C.muted);
         bool caret = std::fmod(g_time, 1.0) < 0.55;
-        std::wstring q = g_query.empty() ? L"输入指令筛选…（start / 全屏 / theme / log）" : g_query;
+        std::wstring q = g_query.empty() ? T(L"输入指令筛选…（start / 全屏 / theme / log）", L"Type to filter… (start / fullscreen / theme / log)") : g_query;
         text(q, rect(x + 38, y + 6, w - 100, 36), fmt(13), g_query.empty() ? C.muted : C.fg);
         if (caret) {
             float cxp = x + 38 + text_w(g_query, fmt(13)) + 1;
@@ -1567,7 +1609,7 @@ void paint_island()
         fill_rr(esc, 5, C.surface2);
         text(L"Esc", esc, fmt(10, 700, kNum), C.muted, 1);
         line(x + 12, y + 48, x + w - 12, y + 48, C.hair, 1);
-        if (cmds.empty()) text(L"没有符合的指令", rect(x + 22, y + 56, w - 44, 32), fmt(12.5f), C.muted);
+        if (cmds.empty()) text(T(L"没有符合的指令", L"No matching command"), rect(x + 22, y + 56, w - 44, 32), fmt(12.5f), C.muted);
         for (int i = 0; i < (int)cmds.size(); i++) {
             float iy = y + 54 + i * 36;
             D2D1_RECT_F ir = rect(x + 8, iy, w - 16, 32);
@@ -1628,7 +1670,7 @@ void paint_tabs()
         float cover = std::clamp((std::min(x1, r) - std::max(x0, l)) / tw, 0.0f, 1.0f);
         D2D1_COLOR_F c = mix(C.muted, C.tab_text_on, cover);
         if (inside(rect(x0, TAB_Y, tw, TAB_H), g_mx, g_my) && i != g_page) c = mix(c, C.fg, 0.5f);
-        text(kPageNames[i], rect(x0, TAB_Y, tw, TAB_H), fmt(13, cover > 0.5f ? 700 : 500), c, 1);
+        text(kPageNames[i][g_ui_en ? 1 : 0], rect(x0, TAB_Y, tw, TAB_H), fmt(13, cover > 0.5f ? 700 : 500), c, 1);
         hit(rect(x0, TAB_Y, tw, TAB_H), 1, i);
     }
 }
@@ -1825,7 +1867,7 @@ void paint_row(Row &r, int i, float enter, bool leaving = false, size_t row_coun
         a.nudge->to(hv && live ? 1.0f : 0.0f);
         if (confirm) {
             IDWriteTextFormat *cf = fmt(12, 700);
-            std::wstring t = L"再按一次确认";
+            std::wstring t = T(L"再按一次确认", L"Press again to confirm");
             float w = text_w(t, cf) + 26;
             D2D1_RECT_F b = rect(rr.right - 12 - w, rr.top + 11, w, 28);
             fill_rr(b, 8, kAccent);
@@ -1895,9 +1937,9 @@ void paint_footer()
     } else if (g_focus < (int)g_rows.size()) hi = g_focus;
     if (hi >= 0) {
         hint = g_rows[hi].hint;
-        if (!g_rows[hi].ready) hint = g_rows[hi].chip + L"：" + hint;
-        else if (g_rows[hi].locked) hint = L"全屏选了较低的显示模式时，游戏按显示模式的高度渲染。";
-    } else hint = L"Tab 切换页面 · ↑↓ 选择 · ←→ 调整 · Enter 开始游戏 · Ctrl+K 快捷指令";
+        if (!g_rows[hi].ready) hint = g_rows[hi].chip + T(L"：", L": ") + hint;
+        else if (g_rows[hi].locked) hint = T(L"全屏选了较低的显示模式时，游戏按显示模式的高度渲染。", L"With a lower fullscreen display mode, the game renders at that mode's height.");
+    } else hint = T(L"Tab 切换页面 · ↑↓ 选择 · ←→ 调整 · Enter 开始游戏 · Ctrl+K 快捷指令", L"Tab: next page · ↑↓: select · ←→: adjust · Enter: start · Ctrl+K: commands");
     if (g_keys_open) hint = keys_hint();
     if (g_padp_open) hint = padp_hint();
     if (g_setup_open) hint = setup_hint();
@@ -1910,17 +1952,17 @@ void paint_footer()
     if (he < 1) {
         float sa = g_alpha;
         g_alpha *= 1 - he;
-        text(prev, D2D1::RectF(hr.left, hr.top - 4 * he, hr.right, hr.bottom), fmt(12), C.muted, 0, true);
+        text(prev, D2D1::RectF(hr.left, hr.top - 4 * he, hr.right, hr.bottom), fmt_fit(prev, hr.right - hr.left, hr.bottom - hr.top, 12, 9.5f), C.muted, 0, true);
         g_alpha = sa;
     }
     float sa = g_alpha;
     g_alpha *= he;
-    text(last, D2D1::RectF(hr.left, hr.top + 4 * (1 - he), hr.right, hr.bottom), fmt(12), C.muted, 0, true);
+    text(last, D2D1::RectF(hr.left, hr.top + 4 * (1 - he), hr.right, hr.bottom), fmt_fit(last, hr.right - hr.left, hr.bottom - hr.top, 12, 9.5f), C.muted, 0, true);
     g_alpha = sa;
     // saved flash
     float sv = (float)(g_time - g_saved_at);
     float sva = sv < 0 ? 0 : sv < 1.4f ? settle(sv, 20) : std::max(0.0f, 1 - (sv - 1.4f) * 3);
-    std::wstring saved = L"已保存到 sm2.ini";
+    std::wstring saved = T(L"已保存到 sm2.ini", L"Saved to sm2.ini");
     if (sva > 0.003f) {
         icon_check(X0 + 6, FOOT_Y + 64, 9, alpha(kGreen, sva), settle(sv, 12));
         text(saved, rect(X0 + 16, FOOT_Y + 55, 200, 18), fmt(11), alpha(C.muted, sva));
@@ -1982,7 +2024,7 @@ void paint_footer()
     if (g_launch != shown) { before = shown; shown = g_launch; }
     auto content = [&](int st, float a, float blur) {
         switch (st) {
-        case 0: label(L"开始游戏", a, blur, 1); break;
+        case 0: label(T(L"开始游戏", L"Start game"), a, blur, 1); break;
         case 1: {
             float sa3 = g_alpha;
             g_alpha *= a;
@@ -1990,9 +2032,9 @@ void paint_footer()
             g_alpha = sa3;
             break;
         }
-        case 2: label(L"已启动", a, blur, 2); break;
-        case 3: label(g_launch_err.empty() ? L"无法启动" : g_launch_err, a, blur, 0); break;
-        case 4: label(L"游戏运行中", a, blur, 0); break;
+        case 2: label(T(L"已启动", L"Started"), a, blur, 2); break;
+        case 3: label(g_launch_err.empty() ? T(L"无法启动", L"Can't start") : g_launch_err, a, blur, 0); break;
+        case 4: label(T(L"游戏运行中", L"Game running"), a, blur, 0); break;
         }
     };
     if (out > 0.003f && before != shown) content(before, out, 1 - out);
@@ -2390,10 +2432,14 @@ bool save_png(IWICBitmap *bmp, const std::wstring &path)
 
 // A scripted run at 60 frames a second; every frame from `from` on (every `every`-th) is saved as dir\fNNNN.png.
 // Script: "t:action" items, actions: page=N, focus=N, key=up|down|left|right|enter|tab, move=X,Y, down=X,Y, up=X,Y,
-// theme, palette, type=TEXT, launch, toast=TEXT. --shot is the same with one frame at the end.
-int offline(const std::wstring &out, bool film, const std::wstring &script, float seconds, float scale, int every)
+// theme, palette, type=TEXT, launch, toast=TEXT. --shot is the same with one frame at the end. --dump-text FILE lists
+// every string drawn (tests: no Chinese left in the English UI).
+int offline(const std::wstring &out, bool film, const std::wstring &script, float seconds, float scale, int every,
+            const std::wstring &dump)
 {
     g_dry = true;
+    static std::set<std::wstring> drawn;
+    if (!dump.empty()) g_drawn = &drawn;
     IWICBitmap *bmp = nullptr;
     UINT pw = (UINT)std::lround(W * scale), ph = (UINT)std::lround(H * scale);
     if (FAILED(g_wic->CreateBitmap(pw, ph, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad, &bmp))) return 2;
@@ -2459,6 +2505,18 @@ int offline(const std::wstring &out, bool film, const std::wstring &script, floa
     if (!film) save_png(bmp, out);
     discard_target();
     release(bmp);
+    if (g_drawn) { // one string a line, UTF-8, line breaks as \n
+        if (FILE *f = _wfopen(dump.c_str(), L"wb")) {
+            for (const std::wstring &s : *g_drawn) {
+                std::wstring one;
+                for (wchar_t ch : s) one += ch == L'\n' ? std::wstring(L"\\n") : std::wstring(1, ch);
+                std::string u = setup::to_utf8(one);
+                fprintf(f, "%s\n", u.c_str());
+            }
+            fclose(f);
+        }
+        g_drawn = nullptr;
+    }
     return 0;
 }
 
@@ -2509,22 +2567,25 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     // options (tests): --shot FILE.png | --film DIR, --script "...", --seconds S, --scale K, --every N, --light, --dir PORTDIR
     int argc = 0;
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    std::wstring shot, film, script, dir_opt, setup_cmd, setup_log, setup_job, setup_job_arg, files_job, files_job_arg, pad_test;
+    std::wstring shot, film, script, dump_text, dir_opt, setup_cmd, setup_log, setup_job, setup_job_arg, files_job, files_job_arg, pad_test;
     std::vector<std::wstring> setup_args;
     float seconds = 2.5f, scale = 1.0f;
     int every = 2;
     int light = -1;
+    std::string ui_lang; // --ui-lang: overrides launcher_language
     for (int i = 1; i < argc; i++) {
         std::wstring a = argv[i];
         auto val = [&]() { return i + 1 < argc ? std::wstring(argv[++i]) : std::wstring(); };
         if (a == L"--shot") shot = val();
         else if (a == L"--film") film = val();
         else if (a == L"--script") script = val();
+        else if (a == L"--dump-text") dump_text = val();
         else if (a == L"--seconds") seconds = (float)_wtof(val().c_str());
         else if (a == L"--scale") scale = (float)_wtof(val().c_str());
         else if (a == L"--every") every = std::max(1, _wtoi(val().c_str()));
         else if (a == L"--light") light = 1;
         else if (a == L"--dark") light = 0;
+        else if (a == L"--ui-lang") { std::wstring v = val(); ui_lang = v == L"en" ? "en" : v == L"zh-Hans" || v == L"zh" ? "zh-Hans" : "auto"; }
         else if (a == L"--dir") dir_opt = val();
         else if (a == L"--setup-extract" && i + 2 < argc) { setup_cmd = L"extract"; setup_args = {argv[i + 1], argv[i + 2]}; i += 2; }
         else if (a == L"--setup-patch" && i + 3 < argc) { setup_cmd = L"patch"; setup_args = {argv[i + 1], argv[i + 2], argv[i + 3]}; i += 3; }
@@ -2534,6 +2595,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
         else if (a == L"--pad-selftest") pad_test = val();
     }
     LocalFree(argv);
+    g_ui_en = ui_language_is_english(ui_lang.empty() ? "auto" : ui_lang.c_str());
     if (!setup_cmd.empty()) return setup_cli(setup_cmd, setup_args, setup_log);
     if (!pad_test.empty()) { // --pad-selftest LOG: SDL virtual controllers through gamepads.cpp (tests/run_tests.py)
         std::string rep;
@@ -2568,6 +2630,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     QueryPerformanceFrequency(&g_qpf);
     load_settings();
     if (light >= 0) g_set.light = light != 0;
+    g_ui_en = ui_language_is_english(ui_lang.empty() ? g_set.ui_language.c_str() : ui_lang.c_str());
     check_files();
     if (!setup_job.empty()) return setup_job_cli(setup_job, setup_job_arg, setup_log);
     if (!files_job.empty()) return files_job_cli(files_job, files_job_arg, setup_log);
@@ -2607,7 +2670,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
         setup_open(true);
     }
     if (offline_mode) {
-        int rc = offline(film.empty() ? shot : film, !film.empty(), script, seconds, scale, every);
+        int rc = offline(film.empty() ? shot : film, !film.empty(), script, seconds, scale, every, dump_text);
         CoUninitialize();
         return rc;
     }
@@ -2668,6 +2731,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
             g_launch = 0;
             g_launch_t = g_time;
             load_settings(); // the game may have saved them
+            g_ui_en = ui_language_is_english(g_set.ui_language.c_str());
             g_theme->snap(g_set.light ? 1.0f : 0.0f);
             ShowWindow(g_hwnd, SW_RESTORE);
             SetForegroundWindow(g_hwnd);

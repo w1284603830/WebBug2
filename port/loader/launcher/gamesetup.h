@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+#include "ui_lang.h"
+
 namespace setup {
 
 // Spider-Man 2 (World) default.xbe: the build the port's address tables and the Chinese patch fit
@@ -221,7 +223,7 @@ inline bool xiso_walk(const File &f, uint64_t base, uint32_t sector, uint32_t si
 inline bool xiso_open(const std::wstring &iso, Xiso &x, std::wstring &err)
 {
     File f(iso);
-    if (!f.ok()) { err = L"无法打开这个文件"; return false; }
+    if (!f.ok()) { err = T(L"无法打开这个文件", L"Can't open this file"); return false; }
     static const uint64_t kBases[] = {0x18300000, 0xFD90000, 0x2080000, 0}; // XGD2 (this game), XGD1, XGD3, xiso
     char magic[20];
     bool found = false;
@@ -231,18 +233,18 @@ inline bool xiso_open(const std::wstring &iso, Xiso &x, std::wstring &err)
             found = true;
             break;
         }
-    if (!found) { err = L"不是 Xbox 光盘镜像（找不到 XDVDFS）"; return false; }
+    if (!found) { err = T(L"不是 Xbox 光盘镜像（找不到 XDVDFS）", L"Not an Xbox disc image (no XDVDFS found)"); return false; }
     uint32_t root[2];
-    if (!f.read_at(x.base + 32 * detail::kSector + 20, root, 8)) { err = L"镜像读取失败"; return false; }
+    if (!f.read_at(x.base + 32 * detail::kSector + 20, root, 8)) { err = T(L"镜像读取失败", L"Couldn't read the image"); return false; }
     x.iso = iso;
     x.entries.clear();
-    if (!detail::xiso_walk(f, x.base, root[0], root[1], L"", x.entries, 0)) { err = L"镜像的目录损坏"; return false; }
+    if (!detail::xiso_walk(f, x.base, root[0], root[1], L"", x.entries, 0)) { err = T(L"镜像的目录损坏", L"The image's directory is damaged"); return false; }
     std::sort(x.entries.begin(), x.entries.end(), [](const XEntry &a, const XEntry &b) { return a.path < b.path; });
     x.bytes = 0;
     uint64_t end = f.size();
     for (const XEntry &e : x.entries)
         if (!e.dir) {
-            if (x.base + (uint64_t)e.sector * detail::kSector + e.size > end) { err = L"镜像不完整（文件超出镜像大小）"; return false; }
+            if (x.base + (uint64_t)e.sector * detail::kSector + e.size > end) { err = T(L"镜像不完整（文件超出镜像大小）", L"The image is incomplete (files run past its end)"); return false; }
             x.bytes += e.size;
         }
     return true;
@@ -268,23 +270,23 @@ inline std::string xiso_sha256(const Xiso &x, const XEntry &e)
 inline bool xiso_extract(const Xiso &x, const std::wstring &out, Progress &pr, std::wstring &err)
 {
     File f(x.iso);
-    if (!f.ok() || !make_dirs(out)) { err = L"无法建立资料夹 " + out; return false; }
+    if (!f.ok() || !make_dirs(out)) { err = T(L"无法建立资料夹 ", L"Can't create the folder ") + out; return false; }
     std::vector<unsigned char> buf(4 << 20);
     for (const XEntry &e : x.entries) {
         std::wstring dst = out + L"\\" + e.path;
         if (e.dir) {
-            if (!make_dirs(dst)) { err = L"无法建立资料夹 " + dst; return false; }
+            if (!make_dirs(dst)) { err = T(L"无法建立资料夹 ", L"Can't create the folder ") + dst; return false; }
             continue;
         }
         size_t cut = dst.find_last_of(L'\\');
-        if (!make_dirs(dst.substr(0, cut))) { err = L"无法建立资料夹"; return false; }
+        if (!make_dirs(dst.substr(0, cut))) { err = T(L"无法建立资料夹", L"Can't create a folder"); return false; }
         File o(dst, true);
-        if (!o.ok()) { err = L"无法写入 " + dst; return false; }
+        if (!o.ok()) { err = T(L"无法写入 ", L"Can't write ") + dst; return false; }
         for (uint32_t off = 0; off < e.size;) {
-            if (pr.cancel) { err = L"已取消"; return false; }
+            if (pr.cancel) { err = T(L"已取消", L"Cancelled"); return false; }
             uint32_t n = std::min<uint32_t>((uint32_t)buf.size(), e.size - off);
-            if (!f.read_at(x.base + (uint64_t)e.sector * detail::kSector + off, buf.data(), n)) { err = L"读取镜像失败"; return false; }
-            if (!o.write(buf.data(), n)) { err = L"写入失败（磁盘空间不足？）"; return false; }
+            if (!f.read_at(x.base + (uint64_t)e.sector * detail::kSector + off, buf.data(), n)) { err = T(L"读取镜像失败", L"Reading the image failed"); return false; }
+            if (!o.write(buf.data(), n)) { err = T(L"写入失败（磁盘空间不足？）", L"Write failed (disk full?)"); return false; }
             off += n;
             pr.done += n;
         }
@@ -328,11 +330,11 @@ struct LangPatch {
 inline bool lp_read(const std::wstring &path, LangPatch &p, std::wstring &err)
 {
     File f(path);
-    if (!f.ok()) { err = L"找不到语言补丁 " + path; return false; }
+    if (!f.ok()) { err = T(L"找不到语言补丁 ", L"Language patch not found: ") + path; return false; }
     uint64_t size = f.size();
-    if (size < 16 || size > (256u << 20)) { err = L"语言补丁大小不对"; return false; }
+    if (size < 16 || size > (256u << 20)) { err = T(L"语言补丁大小不对", L"The language patch has the wrong size"); return false; }
     p.blob.resize((size_t)size);
-    if (!f.read_at(0, p.blob.data(), (uint32_t)size)) { err = L"语言补丁读取失败"; return false; }
+    if (!f.read_at(0, p.blob.data(), (uint32_t)size)) { err = T(L"语言补丁读取失败", L"Couldn't read the language patch"); return false; }
     size_t pos = 0;
     bool bad = false;
     auto take = [&](size_t n) -> const unsigned char * {
@@ -357,7 +359,7 @@ inline bool lp_read(const std::wstring &path, LangPatch &p, std::wstring &err)
         for (int i = 0; q && i < 32; i++) sprintf_s(s + 2 * i, 3, "%02x", q[i]);
         return s;
     };
-    if (str(8) != "SM2LPAT1") { err = L"不是语言补丁"; return false; }
+    if (str(8) != "SM2LPAT1") { err = T(L"不是语言补丁", L"Not a language patch"); return false; }
     p.meta = str((size_t)u(4));
     uint64_t nf = u(4);
     p.files.clear();
@@ -392,7 +394,7 @@ inline bool lp_read(const std::wstring &path, LangPatch &p, std::wstring &err)
             bad = true;
         p.files.push_back(lf);
     }
-    if (bad || pos != p.blob.size()) { err = L"语言补丁损坏"; return false; }
+    if (bad || pos != p.blob.size()) { err = T(L"语言补丁损坏", L"The language patch is damaged"); return false; }
     return true;
 }
 
@@ -412,27 +414,27 @@ inline bool lp_apply(const LangPatch &p, const std::wstring &game_dir, const std
         std::wstring src_path = lf.source.empty() ? L"" : lp_path(game_dir, lf.source);
         File src(src_path.empty() ? L"NUL" : src_path);
         if (!lf.source.empty()) {
-            if (!src.ok() || src.size() != lf.source_size) { err = L"游戏文件不对：" + from_utf8(lf.source); return false; }
+            if (!src.ok() || src.size() != lf.source_size) { err = T(L"游戏文件不对：", L"Wrong game file: ") + from_utf8(lf.source); return false; }
             std::string h = file_sha256(src_path, &pr);
-            if (pr.cancel) { err = L"已取消"; return false; }
-            if (h != lf.source_sha256) { err = L"游戏文件不是 World 版原档：" + from_utf8(lf.source); return false; }
+            if (pr.cancel) { err = T(L"已取消", L"Cancelled"); return false; }
+            if (h != lf.source_sha256) { err = T(L"游戏文件不是 World 版原档：", L"Game file is not the unmodified World version: ") + from_utf8(lf.source); return false; }
         }
         std::wstring dst = lp_path(out_dir, lf.out), tmp = dst + L".tmp";
-        if (!make_dirs(dst.substr(0, dst.find_last_of(L'\\')))) { err = L"无法建立资料夹"; return false; }
+        if (!make_dirs(dst.substr(0, dst.find_last_of(L'\\')))) { err = T(L"无法建立资料夹", L"Can't create a folder"); return false; }
         Sha256 h;
         {
             File o(tmp, true);
-            if (!o.ok()) { err = L"无法写入 " + tmp; return false; }
+            if (!o.ok()) { err = T(L"无法写入 ", L"Can't write ") + tmp; return false; }
             for (const LpOp &op : lf.ops) {
                 for (uint64_t k = 0; k < op.len;) {
-                    if (pr.cancel) { err = L"已取消"; return false; }
+                    if (pr.cancel) { err = T(L"已取消", L"Cancelled"); return false; }
                     uint32_t n = (uint32_t)std::min<uint64_t>(buf.size(), op.len - k);
                     const unsigned char *data;
                     if (op.kind == 0) {
-                        if (!src.read_at(op.at + k, buf.data(), n)) { err = L"读取游戏文件失败"; return false; }
+                        if (!src.read_at(op.at + k, buf.data(), n)) { err = T(L"读取游戏文件失败", L"Reading a game file failed"); return false; }
                         data = buf.data();
                     } else data = &p.blob[(size_t)(op.at + k)];
-                    if (!o.write(data, n)) { err = L"写入失败（磁盘空间不足？）"; return false; }
+                    if (!o.write(data, n)) { err = T(L"写入失败（磁盘空间不足？）", L"Write failed (disk full?)"); return false; }
                     h.add(data, n);
                     k += n;
                     pr.done += n;
@@ -441,10 +443,10 @@ inline bool lp_apply(const LangPatch &p, const std::wstring &game_dir, const std
         }
         if (h.hex() != lf.sha256) {
             DeleteFileW(tmp.c_str());
-            err = L"生成的文件校验不符：" + from_utf8(lf.out);
+            err = T(L"生成的文件校验不符：", L"A built file failed its check: ") + from_utf8(lf.out);
             return false;
         }
-        if (!MoveFileExW(tmp.c_str(), dst.c_str(), MOVEFILE_REPLACE_EXISTING)) { err = L"无法写入 " + dst; return false; }
+        if (!MoveFileExW(tmp.c_str(), dst.c_str(), MOVEFILE_REPLACE_EXISTING)) { err = T(L"无法写入 ", L"Can't write ") + dst; return false; }
     }
     return true;
 }

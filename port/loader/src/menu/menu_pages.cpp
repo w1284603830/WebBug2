@@ -422,14 +422,16 @@ void draw_options(Canvas &c, const MenuState &s, HitMap &hit)
         if (r.kind == OptionRow::Choice && !r.choice_desc.empty()) {
             for (size_t k = 0; k < r.choices.size() && k < r.choice_desc.size(); k++) {
                 bool cur = (int)k == r.index;
-                float bh = 0;
                 float iy = y2;
-                if (cur) c.fill_poly(Canvas::chamfer(dx - 12 * u, iy - 8 * u, dw + 12 * u, 78 * u, 0, 10 * u, 0, 0), rgb(NAVY500, 0.5f));
-                c.fill_poly(Canvas::slant(dx - 12 * u, iy - 8 * u, 4 * u, 78 * u, 0), cur ? rgb(YELLOW) : rgb(STEEL500, 0.6f));
+                // the box grows with a description that wraps (English ones often take two lines)
+                const float bh = c.paragraph_height(r.choice_desc[k], dw - 18 * u, 16.5f * u, 400);
+                const float box = std::max(78 * u, bh + 48 * u);
+                if (cur) c.fill_poly(Canvas::chamfer(dx - 12 * u, iy - 8 * u, dw + 12 * u, box, 0, 10 * u, 0, 0), rgb(NAVY500, 0.5f));
+                c.fill_poly(Canvas::slant(dx - 12 * u, iy - 8 * u, 4 * u, box, 0), cur ? rgb(YELLOW) : rgb(STEEL500, 0.6f));
                 std::wstring name = r.choices[k] + ((int)k == r.def_index ? TX(L"\xFF08\x9ED8\x8BA4\xFF09", L" (default)") : L""); // （默认）
                 c.text(name, dx + 6 * u, iy, 20 * u, 700, cur ? rgb(YELLOW) : rgb(INK, 0.9f));
-                bh = c.paragraph(r.choice_desc[k], dx + 6 * u, iy + 32 * u, dw - 18 * u, 16.5f * u, 400, rgb(MUTED));
-                y2 += std::max(86 * u, 44 * u + bh);
+                c.paragraph(r.choice_desc[k], dx + 6 * u, iy + 32 * u, dw - 18 * u, 16.5f * u, 400, rgb(MUTED));
+                y2 += std::max(86 * u, bh + 56 * u);
             }
         }
         if (r.restart) {

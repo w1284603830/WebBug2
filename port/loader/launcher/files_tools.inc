@@ -75,7 +75,8 @@ std::wstring backup_label(const std::wstring &name) // savedata-20261207-153012[
 std::wstring backups_sub()
 {
     const BackupInfo &b = backups();
-    if (!b.count) return L"复制 savedata 到 backups 文件夹";
+    if (!b.count) return T(L"复制 savedata 到 backups 文件夹", L"Copies savedata to the backups folder");
+    if (g_ui_en) return std::to_wstring(b.count) + (b.count == 1 ? L" backup · latest " : L" backups · latest ") + backup_label(b.newest);
     return L"共 " + std::to_wstring(b.count) + L" 份备份 · 最近 " + backup_label(b.newest);
 }
 
@@ -95,13 +96,13 @@ std::wstring backup_to(const std::wstring &suffix, int *files)
 
 void backup_saves()
 {
-    if (g_dry) { toast(L"已备份存档"); return; }
-    if (game_running()) { toast(L"请先退出游戏再备份存档", false); return; }
-    if (!looks_like_saves(saves_dir())) { toast(L"还没有存档", false); return; }
+    if (g_dry) { toast(T(L"已备份存档", L"Saves backed up")); return; }
+    if (game_running()) { toast(T(L"请先退出游戏再备份存档", L"Quit the game before backing up saves"), false); return; }
+    if (!looks_like_saves(saves_dir())) { toast(T(L"还没有存档", L"No saves yet"), false); return; }
     int files = 0;
     std::wstring name = backup_to(L"", &files);
-    if (name.empty()) toast(L"备份失败：无法写入 backups 文件夹", false);
-    else toast(L"已备份存档（" + std::to_wstring(files) + L" 个文件）");
+    if (name.empty()) toast(T(L"备份失败：无法写入 backups 文件夹", L"Backup failed: can't write to the backups folder"), false);
+    else toast(T(L"已备份存档（", L"Saves backed up (") + std::to_wstring(files) + T(L" 个文件）", L" files)"));
 }
 
 std::wstring pick_backup()
@@ -112,7 +113,7 @@ std::wstring pick_backup()
     DWORD o = 0;
     d->GetOptions(&o);
     d->SetOptions(o | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_PICKFOLDERS);
-    d->SetTitle(L"选择要还原的存档备份（backups 里的 savedata-日期 文件夹）");
+    d->SetTitle(T(L"选择要还原的存档备份（backups 里的 savedata-日期 文件夹）", L"Choose the backup to restore (a savedata-date folder in backups)"));
     IShellItem *start = nullptr;
     if (SUCCEEDED(SHCreateItemFromParsingName(backups_dir().c_str(), nullptr, IID_PPV_ARGS(&start)))) {
         d->SetFolder(start);
@@ -135,22 +136,22 @@ std::wstring pick_backup()
 // folder goes to the Recycle Bin.
 std::wstring restore_from(const std::wstring &src) // "" = done, else what went wrong
 {
-    if (!looks_like_saves(src)) return L"这个文件夹不是存档备份（里面没有 Partition1）";
+    if (!looks_like_saves(src)) return T(L"这个文件夹不是存档备份（里面没有 Partition1）", L"This folder is not a save backup (no Partition1 inside)");
     std::wstring part = saves_dir() + L".partial", old = saves_dir() + L".old";
     int files = 0;
-    if (!recycle(part) || !recycle(old) || !copy_tree(src, part, &files)) { recycle(part); return L"还原失败：无法复制备份"; }
+    if (!recycle(part) || !recycle(old) || !copy_tree(src, part, &files)) { recycle(part); return T(L"还原失败：无法复制备份", L"Restore failed: can't copy the backup"); }
     if (looks_like_saves(saves_dir())) {
         int n = 0;
-        if (backup_to(L"-before-restore", &n).empty()) { recycle(part); return L"还原失败：无法先备份现在的存档"; }
+        if (backup_to(L"-before-restore", &n).empty()) { recycle(part); return T(L"还原失败：无法先备份现在的存档", L"Restore failed: can't back up the current saves first"); }
     }
     // swap by renaming (nothing is lost if a step fails), then the old folder goes to the Recycle Bin
     if (setup::exists(saves_dir()) && !MoveFileExW(saves_dir().c_str(), old.c_str(), 0)) {
         recycle(part);
-        return L"还原失败：savedata 正在使用中";
+        return T(L"还原失败：savedata 正在使用中", L"Restore failed: savedata is in use");
     }
     if (!MoveFileExW(part.c_str(), saves_dir().c_str(), 0)) {
         MoveFileExW(old.c_str(), saves_dir().c_str(), 0);
-        return L"还原失败：无法写入 savedata";
+        return T(L"还原失败：无法写入 savedata", L"Restore failed: can't write savedata");
     }
     recycle(old);
     return L"";
@@ -158,13 +159,13 @@ std::wstring restore_from(const std::wstring &src) // "" = done, else what went 
 
 void restore_saves()
 {
-    if (g_dry) { toast(L"已还原存档"); return; }
-    if (game_running()) { toast(L"请先退出游戏再还原存档", false); return; }
-    if (backups().count == 0) { toast(L"还没有存档备份", false); return; }
+    if (g_dry) { toast(T(L"已还原存档", L"Saves restored")); return; }
+    if (game_running()) { toast(T(L"请先退出游戏再还原存档", L"Quit the game before restoring saves"), false); return; }
+    if (backups().count == 0) { toast(T(L"还没有存档备份", L"No save backups yet"), false); return; }
     std::wstring src = pick_backup();
     if (src.empty()) return;
     std::wstring err = restore_from(src);
-    if (err.empty()) toast(L"已还原存档（原来的存档已另存一份备份）");
+    if (err.empty()) toast(T(L"已还原存档（原来的存档已另存一份备份）", L"Saves restored (the previous saves were backed up)"));
     else toast(err, false);
 }
 
@@ -283,11 +284,11 @@ bool up_poll()
         g_set.update_latest = setup::to_utf8(tag);
         if (!game_running()) save_settings(); // else the game owns sm2.ini now; the check runs again another day
     }
-    if (st == kUpNew) toast(L"有新版本 " + tag + L"（文件 › 检查更新）");
+    if (st == kUpNew) toast(T(L"有新版本 ", L"New version ") + tag + T(L"（文件 › 检查更新）", L" (Files › Check for updates)"));
     else if (g_up_manual) {
-        if (st == kUpLatest) toast(L"已是最新版本");
-        else if (st == kUpNoRelease) toast(L"GitHub 上还没有发布版本", false);
-        else toast(L"无法连接 GitHub", false);
+        if (st == kUpLatest) toast(T(L"已是最新版本", L"Up to date"));
+        else if (st == kUpNoRelease) toast(T(L"GitHub 上还没有发布版本", L"No release on GitHub yet"), false);
+        else toast(T(L"无法连接 GitHub", L"Can't reach GitHub"), false);
     }
     return true;
 }
@@ -300,28 +301,28 @@ std::wstring cached_new_tag() // a newer version found by an earlier check
 
 std::wstring update_sub()
 {
-    if (!up_available()) return L"这个版本没有设定 GitHub 仓库（自行编译）";
+    if (!up_available()) return T(L"这个版本没有设定 GitHub 仓库（自行编译）", L"No GitHub repository set for this build (self-built)");
     std::wstring tag;
     {
         std::lock_guard<std::mutex> l(g_up_mx);
         tag = g_up_tag;
     }
     switch ((int)g_up) {
-    case kUpChecking: return L"正在连接 GitHub…";
-    case kUpLatest: return L"已是最新版本 · v" SM2_VERSION_W;
-    case kUpNew: return L"有新版本 " + tag + L" · 按下打开下载页";
-    case kUpNoRelease: return L"GitHub 上还没有发布版本 · 当前 v" SM2_VERSION_W;
-    case kUpFail: return L"无法连接 GitHub（离线或被限制）· 按下重试";
+    case kUpChecking: return T(L"正在连接 GitHub…", L"Contacting GitHub…");
+    case kUpLatest: return T(L"已是最新版本 · v" SM2_VERSION_W, L"Up to date · v" SM2_VERSION_W);
+    case kUpNew: return T(L"有新版本 ", L"New version ") + tag + T(L" · 按下打开下载页", L" · press to open the download page");
+    case kUpNoRelease: return T(L"GitHub 上还没有发布版本 · 当前 v" SM2_VERSION_W, L"No release on GitHub yet · this is v" SM2_VERSION_W);
+    case kUpFail: return T(L"无法连接 GitHub（离线或被限制）· 按下重试", L"Can't reach GitHub (offline or blocked) · press to retry");
     }
     std::wstring t = cached_new_tag();
-    if (!t.empty()) return L"有新版本 " + t + L" · 按下打开下载页";
-    std::wstring s = L"当前版本 v" SM2_VERSION_W;
+    if (!t.empty()) return T(L"有新版本 ", L"New version ") + t + T(L" · 按下打开下载页", L" · press to open the download page");
+    std::wstring s = T(L"当前版本 v" SM2_VERSION_W, L"This is v" SM2_VERSION_W);
     if (g_set.update_last > 0) {
         time_t tt = (time_t)g_set.update_last;
         tm lt;
         if (!localtime_s(&lt, &tt)) {
             wchar_t b[48];
-            swprintf(b, 48, L" · 上次检查 %d-%02d-%02d", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
+            swprintf(b, 48, T(L" · 上次检查 %d-%02d-%02d", L" · last checked %d-%02d-%02d"), lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
             s += b;
         }
     }
@@ -333,7 +334,7 @@ void update_action()
     bool newer = g_up == kUpNew || (g_up == kUpIdle && !cached_new_tag().empty());
     if (newer) {
         if (!g_dry) ShellExecuteW(g_hwnd, L"open", release_page().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-        toast(L"已打开下载页");
+        toast(T(L"已打开下载页", L"Opened the download page"));
     } else if (!g_dry) up_start(true);
 }
 
@@ -490,7 +491,7 @@ std::wstring write_report(std::wstring &err) // the zip's path ("" and err on fa
 {
     std::wstring dir = g_dir + L"\\reports", zip = dir + L"\\WebBug2-report-" + stamp() + L".zip";
     ZipWriter z;
-    if (!setup::make_dirs(dir) || !z.open(zip)) { err = L"无法写入 reports 文件夹"; return L""; }
+    if (!setup::make_dirs(dir) || !z.open(zip)) { err = T(L"无法写入 reports 文件夹", L"Can't write to the reports folder"); return L""; }
     lang_refresh();
     std::string info = system_info();
     scrub(info);
@@ -518,21 +519,21 @@ std::wstring write_report(std::wstring &err) // the zip's path ("" and err on fa
     WIN32_FILE_ATTRIBUTE_DATA a;
     if (GetFileAttributesExW(dmp.c_str(), GetFileExInfoStandard, &a) && !a.nFileSizeHigh && a.nFileSizeLow < (256u << 20))
         z.add("sm2_crash.dmp", read_all(dmp, a.nFileSizeLow, false));
-    if (!z.close()) { err = L"问题报告写入失败"; return L""; }
+    if (!z.close()) { err = T(L"问题报告写入失败", L"Couldn't write the problem report"); return L""; }
     return zip;
 }
 
 void make_report()
 {
-    if (g_dry) { toast(L"已生成问题报告"); return; }
+    if (g_dry) { toast(T(L"已生成问题报告", L"Problem report made")); return; }
     std::wstring err, zip = write_report(err);
     if (zip.empty()) { toast(err, false); return; }
     ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"/select,\"" + zip + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
     if (up_available()) {
         std::wstring url = L"https://github.com/" + g_repo + L"/issues/new?template=bug_report.yml";
         ShellExecuteW(g_hwnd, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-        toast(L"已生成问题报告：把压缩包拖进 GitHub 问题页");
-    } else toast(L"已生成问题报告（reports 文件夹）");
+        toast(T(L"已生成问题报告：把压缩包拖进 GitHub 问题页", L"Problem report made: drag the zip into the GitHub issue page"));
+    } else toast(T(L"已生成问题报告（reports 文件夹）", L"Problem report made (reports folder)"));
 }
 
 // --files-job backup|restore|report|update ARG [--setup-log FILE]: the page's tools without the window (tests).

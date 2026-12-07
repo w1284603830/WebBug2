@@ -66,13 +66,15 @@ cmake --build --preset vs2022-release
   2. `sm2.ini` 的 `game_path`（启动器向导写入，可以有空格，UTF-8）；
   3. 程序旁或上方 4 层以内的 `game\default.xbe`。
 - 命令行选项：`sm2.exe --help`。测试用 `--background`：隐藏视窗、不抢焦点、除 `game_path` 外不读 `sm2.ini`。
+- 界面语言：游戏内菜单跟随 `game_language`（`sm2_menu.cpp` 的 `T(中文, English)`）；启动器有自己的 `launcher_language = auto | zh-Hans | en`（`launcher/ui_lang.h`，auto 跟随 Windows 显示语言），启动器里的每段文字都写成 `T(L"中文", L"English")`，不要只写一种语言。
 
 ## 测试
 
 | 测试 | 需要游戏文件 | 在哪跑 |
 |---|---|---|
-| `tests/run_tests.py`：语言补丁往返（合成数据）、XDVDFS 打包与解出（合成小镜像，Python 与启动器各解一次）、启动器 7 个页面离线截图、「文件」页的存档备份与还原和问题报告（路径是否隐去）、手柄（SDL 虚拟的 DualSense、DualShock 4、Switch Pro、通用手柄与 Xbox 360 经过 `gamepads.cpp` 的类型判断、按键与摇杆对应和震动；没有 `SDL3.dll` 时的退回）、`publish_check` | 否 | CI 与本机 |
+| `tests/run_tests.py`：语言补丁往返（合成数据）、XDVDFS 打包与解出（合成小镜像，Python 与启动器各解一次）、启动器 7 个页面离线截图（英文界面用 `--ui-lang en --dump-text` 检查画出的文字里没有中文）、「文件」页的存档备份与还原和问题报告（路径是否隐去）、手柄（SDL 虚拟的 DualSense、DualShock 4、Switch Pro、通用手柄与 Xbox 360 经过 `gamepads.cpp` 的类型判断、按键与摇杆对应和震动；没有 `SDL3.dll` 时的退回）、`publish_check` | 否 | CI 与本机 |
 | `SM2Launcher.exe --pad-selftest LOG`：上面的手柄自检，单独运行 | 否 | CI 与本机 |
+| `SM2Launcher.exe --shot PNG --script "0.1:page=N" [--ui-lang en] [--dump-text TXT]`：启动器离线截图；`port/tools/menu_preview/build.bat run BG.png OUT`（加 `--en` 画英文）：游戏内菜单的离线图 | 否 | 本机 |
 | `SM2Launcher.exe --files-job backup\|restore\|report\|update ARG`：「文件」页的功能，不开视窗；`update owner/repo` 会连 GitHub，不在 CI 里跑 | 否 | 本机 |
 | `sm2.exe --background --fps-overlay --press-file F`：`F` 里写一行 `f12` 等于按 F12 截图，`shot:名字` 存测试截图 | 是 | 本机 |
 | `l10n/tools/langpatch.py make` 的自检：套用一次补丁，与构建结果逐字节比较 | 是 | 本机 |

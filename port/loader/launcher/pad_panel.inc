@@ -13,6 +13,10 @@ uint16_t g_plisten_prev; // buttons already held when the wait began (they must 
 double g_padp_t = -10;   // when the panel opened
 Spring *g_padp_p;        // 0 closed .. 1 open
 
+// names in the launcher's language (sm2_padmap.h has both)
+std::wstring pname(int a) { return g_ui_en ? sm2pad::name_en(a) : sm2pad::info(a).name; }
+std::wstring pgame(int a) { return g_ui_en ? sm2pad::game_en(a) : sm2pad::info(a).game; }
+
 D2D1_RECT_F pad_slot_rect(int a)
 {
     int col = a / 8, row = a % 8;
@@ -46,7 +50,7 @@ void ps_face_icon(int p, float cx, float cy, float s, D2D1_COLOR_F c)
 void draw_phys(D2D1_RECT_F r, int p, D2D1_COLOR_F c)
 {
     IDWriteTextFormat *f = fmt(12, 600);
-    std::wstring x = sm2pad::phys_xbox(p), s = sm2pad::phys_ps(p);
+    std::wstring x = g_ui_en ? sm2pad::phys_xbox_en(p) : sm2pad::phys_xbox(p), s = g_ui_en ? sm2pad::phys_ps_en(p) : sm2pad::phys_ps(p);
     if (x == s) {
         text(x, r, f, c, 1);
         return;
@@ -83,7 +87,7 @@ void padp_listen(int a)
     g_plisten = a;
     g_plisten_t = g_time;
     g_plisten_prev = g_phys;
-    if (!g_pads) toast(L"没有检测到手柄：接上 Xbox 或 PS4 / PS5 手柄后再按键", false);
+    if (!g_pads) toast(T(L"没有检测到手柄：先接上手柄再按键", L"No controller found: connect one first"), false);
 }
 void padp_assign(int p)
 {
@@ -93,19 +97,19 @@ void padp_assign(int p)
     int other = g_set.pad.set(a, p);
     changed();
     if (other >= 0)
-        toast(std::wstring(L"「") + sm2pad::info(a).name + L"」与「" + sm2pad::info(other).name + L"」互换了按键");
+        toast(std::wstring(T(L"「", L"“")) + pname(a) + T(L"」与「", L"” and “") + pname(other) + T(L"」互换了按键", L"” swapped buttons"));
 }
 void padp_default(int a)
 {
     int other = g_set.pad.set(a, sm2pad::info(a).def);
     changed();
-    if (other >= 0) toast(std::wstring(L"「") + sm2pad::info(a).name + L"」已恢复默认");
+    if (other >= 0) toast(std::wstring(T(L"「", L"“")) + pname(a) + T(L"」已恢复默认", L"” reset to default"));
 }
 void padp_reset()
 {
     g_set.pad.reset();
     changed();
-    toast(L"手柄按键已恢复默认");
+    toast(T(L"手柄按键已恢复默认", L"Controller buttons reset to defaults"));
 }
 
 // once per pad poll: a newly pressed button while an input waits (true when the wait used the poll)
@@ -114,7 +118,7 @@ bool padp_poll_capture()
     if (g_plisten < 0) return false;
     if (g_time - g_plisten_t > 8) {
         g_plisten = -1;
-        toast(L"没有收到手柄按键", false);
+        toast(T(L"没有收到手柄按键", L"No controller button received"), false);
         return true;
     }
     uint16_t now = g_phys, fresh = now & ~g_plisten_prev;
@@ -160,10 +164,9 @@ std::wstring padp_hint()
     int a = g_psel;
     for (int i = 0; i < sm2pad::kActions; i++)
         if (!g_keyboard && inside(pad_slot_rect(i), g_mx, g_my)) a = i;
-    const sm2pad::Info &in = sm2pad::info(a);
-    std::wstring what = std::wstring(L"「") + in.name + L"」＝游戏里的 " + in.game + L"。";
-    if (g_plisten >= 0) return what + L"按下手柄上的任意键（Xbox 或 PS 手柄都可以）；Esc 取消。";
-    return what + L"点击格子（或 Enter）后按手柄上的键，会与原本用这个键的动作互换；Delete 恢复这一项的默认。";
+    std::wstring what = std::wstring(T(L"「", L"“")) + pname(a) + T(L"」＝游戏里的 ", L"” = the game's ") + pgame(a) + T(L"。", L". ");
+    if (g_plisten >= 0) return what + T(L"按下手柄上的任意键（任何手柄都可以）；Esc 取消。", L"Press any button on a controller (any one works); Esc cancels.");
+    return what + T(L"点击格子（或 Enter）后按手柄上的键，会与原本用这个键的动作互换；Delete 恢复这一项的默认。", L"Click a cell (or Enter), then press a button; it swaps with the action that had it. Delete resets this one.");
 }
 
 void paint_padmap(float p)
@@ -173,16 +176,19 @@ void paint_padmap(float p)
     g_alpha *= p;
     float dy = (1 - p) * 10;
     float since = (float)(g_time - g_padp_t);
-    text(L"手柄按键", rect(X0, ROW_Y - 8 + dy, 300, 26), fmt(17, 700), C.fg);
-    std::wstring sub = g_pads ? (L"已连接：" + pads_text() + L" · Xbox 与 PS 手柄通用") : std::wstring(L"未连接手柄 · 支持 Xbox / XInput 与 PS4 / PS5（USB 或蓝牙）");
+    text(T(L"手柄按键", L"Controller bindings"), rect(X0, ROW_Y - 8 + dy, 300, 26), fmt(17, 700), C.fg);
+    const bool sdl = !strncmp(gamepads::backend(), "SDL", 3);
+    std::wstring sub = g_pads ? (T(L"已连接：", L"Connected: ") + pads_text() + T(L" · 所有手柄共用", L" · shared by all controllers"))
+                              : std::wstring(sdl ? T(L"未连接手柄 · 支持 Xbox、PlayStation、Switch Pro 等（USB 或蓝牙）", L"No controller · works with Xbox, PlayStation, Switch Pro and more")
+                                                 : T(L"未连接手柄 · 支持 Xbox / XInput 与 PS4 / PS5（USB 或蓝牙）", L"No controller · works with Xbox / XInput and PS4 / PS5"));
     text(sub, rect(X0, ROW_Y + 18 + dy, 440, 18), fmt(11.5f), C.muted);
     D2D1_RECT_F bd = rect(X1 - 78, ROW_Y - 4 + dy, 78, 32), br = rect(X1 - 78 - 8 - 96, ROW_Y - 4 + dy, 96, 32);
     bool hd = inside(bd, g_mx, g_my), hr = inside(br, g_mx, g_my);
     fill_rr(bd, 10, mix(C.fg, C.muted, hd ? 0.18f : 0.0f));
-    text(L"完成", bd, fmt(12.5f, 700), C.bg, 1);
+    text(T(L"完成", L"Done"), bd, fmt(12.5f, 700), C.bg, 1);
     fill_rr(br, 10, hr ? C.surface2 : C.surface);
     stroke_rr(br, 10, C.hair_s);
-    text(L"恢复默认", br, fmt(12.5f, 600), C.fg, 1);
+    text(T(L"恢复默认", L"Reset all"), br, fmt(12.5f, 600), C.fg, 1);
     if (g_padp_open) {
         hit(bd, 16);
         hit(br, 17);
@@ -196,9 +202,10 @@ void paint_padmap(float p)
         float x = X0 + col * (PG_COLW + 16), y = PG_Y + row * PG_PITCH + off;
         const sm2pad::Info &in = sm2pad::info(a);
         IDWriteTextFormat *fn = fmt(12.5f, 600), *fg = fmt(10.5f, 600, kNum);
-        float nw = text_w(in.name, fn);
-        text(in.name, rect(x, y, PG_SLOT_X - 4, PG_SLOT_H), fn, C.fg);
-        text(in.game, rect(x + nw + 7, y + 1, PG_SLOT_X - nw - 10, PG_SLOT_H), fg, C.muted);
+        const std::wstring name = pname(a);
+        float nw = text_w(name, fn);
+        text(name, rect(x, y, PG_SLOT_X - 4, PG_SLOT_H), fn, C.fg);
+        text(pgame(a), rect(x + nw + 7, y + 1, PG_SLOT_X - nw - 10, PG_SLOT_H), fg, C.muted);
         D2D1_RECT_F r = pad_slot_rect(a);
         r.top += off;
         r.bottom += off;
@@ -207,7 +214,7 @@ void paint_padmap(float p)
         if (wait) {
             float pulse = 0.82f + 0.18f * std::sin((float)g_time * 7.0f);
             fill_rr(r, 9, alpha(kAccent, pulse));
-            text(L"按下手柄按键…", r, fmt(11.5f, 700), kWhite, 1);
+            text(T(L"按下手柄按键…", L"Press a button…"), r, fmt(11.5f, 700), kWhite, 1);
         } else {
             fill_rr(r, 9, hv ? C.surface2 : C.surface);
             stroke_rr(r, 9, hv ? C.hair_s : C.hair);

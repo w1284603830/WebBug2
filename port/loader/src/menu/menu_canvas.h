@@ -79,6 +79,8 @@ public:
     // wrapped paragraph inside width w; returns the height used
     float paragraph(const std::wstring &s, float x, float y, float w, float px, int weight, D2D1_COLOR_F c,
                     float line_gap = 1.45f);
+    // the height paragraph() would use, without drawing
+    float paragraph_height(const std::wstring &s, float w, float px, int weight, float line_gap = 1.45f);
 
     // shapes used across pages
     static std::vector<Pt> chamfer(float x, float y, float w, float h, float tl, float tr, float br, float bl);

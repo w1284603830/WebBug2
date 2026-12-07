@@ -407,6 +407,20 @@ float Canvas::paragraph(const std::wstring &s, float x, float y, float w, float 
     return m.height;
 }
 
+float Canvas::paragraph_height(const std::wstring &s, float w, float px, int weight, float line_gap)
+{
+    IDWriteTextFormat *base = format(px, weight, Sans);
+    if (!base) return 0;
+    IDWriteTextLayout *l = nullptr;
+    if (FAILED(dwrite_->CreateTextLayout(s.c_str(), (UINT32)s.size(), base, w, 10000, &l))) return 0;
+    l->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+    l->SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, px * line_gap, px * line_gap * 0.8f);
+    DWRITE_TEXT_METRICS m{};
+    l->GetMetrics(&m);
+    l->Release();
+    return m.height;
+}
+
 // ---------------------------------------------------------------- output
 bool Canvas::save_png(const std::wstring &path)
 {

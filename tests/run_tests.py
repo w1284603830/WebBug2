@@ -7,7 +7,8 @@
               for byte; a changed source file must be refused by both
   xiso        a synthetic XDVDFS image made by xiso_build.py (plain, and behind a 0x2080000-byte partition offset):
               extracted by xiso_extract.py and by the launcher, byte for byte
-  shots       the launcher's offline screenshots (--shot) of every page and of the setup panel
+  shots       the launcher's offline screenshots (--shot) of every page and of the setup panel; the English UI
+              (--ui-lang en, --dump-text) draws no Chinese on any page or panel
   files       the 文件 page's tools (--files-job): save backup and restore, the issue report with its paths hidden
   pads        controllers through SDL3 (--pad-selftest): SDL virtual DualSense, DualShock 4, Switch Pro, generic and
               Xbox 360 pads through input/gamepads.cpp's type detection, button/axis mapping and rumble; and the
@@ -17,7 +18,7 @@
 --bin is the folder with SM2Launcher.exe (default build/ci/port/loader/RelWithDebInfo); without the launcher only the
 Python halves run. Scratch files go to a temporary folder, removed afterwards unless --keep.
 """
-import argparse, hashlib, os, random, shutil, struct, subprocess, sys, tempfile, time
+import argparse, hashlib, os, random, re, shutil, struct, subprocess, sys, tempfile, time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(REPO, 'l10n', 'tools')
@@ -193,6 +194,24 @@ def test_shots(tmp, exe):
         check(f'shot {name}', ok, detail)
     left = [n for n in os.listdir(port)]
     check('offline mode writes nothing', not left, ', '.join(left))
+    # the English UI: every string drawn on every page and panel, no Chinese apart from the language names
+    allowed = {'简体中文', '启动器语言'}
+    cjk = re.compile('[　-〿一-鿿＀-￯]')
+    panels = [('keys', '0:page=2;0.1:focus=2;0.2:key=enter'), ('pad', '0:page=2;0.1:focus=1;0.2:key=enter'),
+              ('palette', '0:palette')]
+    for lang in ('en', 'zh-Hans'):
+        drawn = set()
+        for name, script in cases + panels:
+            dump = os.path.join(tmp, f'text_{lang}_{name}.txt')
+            r = subprocess.run([exe, '--ui-lang', lang, '--shot', os.path.join(tmp, f'shot_{lang}_{name}.png'), '--dir', port,
+                                '--script', script, '--seconds', '1', '--dump-text', dump], timeout=120)
+            if r.returncode == 0 and os.path.isfile(dump):
+                drawn |= set(read(dump).decode('utf-8').splitlines())
+        if lang == 'en':
+            bad = sorted(s for s in drawn if cjk.search(s) and s not in allowed)
+            check('English UI has no Chinese', len(drawn) > 100 and not bad, f'{len(drawn)} strings' + ('; ' + ' | '.join(bad[:8]) if bad else ''))
+        else:
+            check('Chinese UI', any('画质' == s for s in drawn) and any('开始游戏' == s for s in drawn), f'{len(drawn)} strings')
 
 
 # -------------------------------------------------------------------------------------------------------------- files

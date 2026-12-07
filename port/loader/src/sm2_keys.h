@@ -65,6 +65,23 @@ inline const Info &info(int i)
     };
     return t[i];
 }
+// The same in English (the launcher's English UI; the words match the in-game menu's, sm2_menu.cpp binding_name).
+inline const wchar_t *name_en(int i)
+{
+    static const wchar_t *const n[kCount] = {
+        L"Forward", L"Backward", L"Move left", L"Move right", L"Jump", L"Attack / interact", L"Web", L"Dodge / attach",
+        L"Swing", L"Sprint / modifier", L"Centre camera", L"Reflexes", L"Left stick click", L"Look / camera",
+        L"Look up", L"Look down", L"Look left", L"Look right", L"Reflexes", L"Lock camera",
+        L"D-pad left", L"D-pad right", L"Pause / OK", L"Map"};
+    return n[i];
+}
+inline const wchar_t *pad_en(int i)
+{
+    static const wchar_t *const n[kCount] = {
+        L"LS ↑", L"LS ↓", L"LS ←", L"LS →", L"A", L"X", L"Y", L"B", L"RT", L"LT", L"White", L"Black", L"L3", L"R3",
+        L"RS ↓", L"RS ↑", L"RS ←", L"RS →", L"D-pad ↑", L"D-pad ↓", L"D-pad ←", L"D-pad →", L"START", L"BACK"};
+    return n[i];
+}
 
 inline bool is_mouse(uint16_t vk)
 {
@@ -133,6 +150,30 @@ inline std::wstring key_name(uint16_t vk)
     for (int i = 0; i < n; i++)
         if (t[i].vk == vk) return t[i].ui;
     return L"?";
+}
+inline std::wstring key_name_en(uint16_t vk)
+{
+    switch (vk) {
+    case VK_SPACE: return L"Space";
+    case VK_LSHIFT: return L"Left Shift";
+    case VK_RSHIFT: return L"Right Shift";
+    case VK_LCONTROL: return L"Left Ctrl";
+    case VK_RCONTROL: return L"Right Ctrl";
+    case VK_ADD: return L"Num +";
+    case VK_SUBTRACT: return L"Num -";
+    case VK_MULTIPLY: return L"Num *";
+    case VK_DIVIDE: return L"Num /";
+    case VK_DECIMAL: return L"Num .";
+    case VK_LBUTTON: return L"Left mouse";
+    case VK_RBUTTON: return L"Right mouse";
+    case VK_MBUTTON: return L"Wheel click";
+    case VK_XBUTTON1: return L"Mouse 4";
+    case VK_XBUTTON2: return L"Mouse 5";
+    case kWheelUp: return L"Wheel up";
+    case kWheelDown: return L"Wheel down";
+    }
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) return L"Num " + std::to_wstring(vk - VK_NUMPAD0);
+    return key_name(vk);
 }
 
 inline std::string ini_name(uint16_t vk)

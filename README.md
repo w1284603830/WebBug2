@@ -10,38 +10,38 @@
 - 游戏文件不做修改，补丁只在内存中生效。
 - 简体中文版在你的电脑上用语言补丁从你自己的游戏文件生成。**本仓库和发布包都不含任何游戏代码或游戏资料。**
 - 在原版之上重新做了菜单、镜头、键鼠操作、按键提示和字幕，详见[与原版的不同](#与原版的不同)。
+- 游戏内菜单和启动器都有简体中文与英文两种界面。
 
 ## 截图
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/menu-pause.jpg" alt="暂停菜单"><br><sub>暂停菜单 · Pause menu</sub></td>
-<td width="50%"><img src="docs/images/menu-options-video.jpg" alt="选项：画面"><br><sub>选项 › 画面 · Options › Video</sub></td>
+<td width="50%"><img src="docs/images/zh/menu-pause.jpg" alt="暂停菜单"><br><sub>暂停菜单</sub></td>
+<td width="50%"><img src="docs/images/zh/menu-options-video.jpg" alt="选项：画面"><br><sub>选项 › 画面</sub></td>
 </tr>
 <tr>
-<td><img src="docs/images/menu-options-mouse.jpg" alt="选项：键盘鼠标"><br><sub>选项 › 键盘鼠标，右侧解释每个选项 · Options › Keyboard and mouse, with an explanation of each choice</sub></td>
-<td><img src="docs/images/menu-missions.jpg" alt="进度：任务"><br><sub>进度 › 任务清单与完成度 · Progress › Missions</sub></td>
+<td><img src="docs/images/zh/menu-options-controls.jpg" alt="选项：操作"><br><sub>选项 › 操作，右侧解释每个选项</sub></td>
+<td><img src="docs/images/zh/menu-missions.jpg" alt="进度：任务"><br><sub>进度 › 任务清单与完成度</sub></td>
 </tr>
 <tr>
-<td><img src="docs/images/menu-saves.jpg" alt="进度：保存与读取"><br><sub>进度 › 保存／读取 · Progress › Save and load</sub></td>
-<td><img src="docs/images/menu-shop.jpg" alt="升级商店"><br><sub>升级商店 · Upgrade shop</sub></td>
+<td><img src="docs/images/zh/menu-saves.jpg" alt="进度：保存与读取"><br><sub>进度 › 保存／读取</sub></td>
+<td><img src="docs/images/zh/menu-shop.jpg" alt="升级商店"><br><sub>升级商店</sub></td>
 </tr>
 <tr>
-<td><img src="docs/images/menu-result.jpg" alt="任务结算"><br><sub>任务结算 · Mission results</sub></td>
-<td><img src="docs/images/menu-name-entry.jpg" alt="起名"><br><sub>开新游戏时用键盘直接输入名字 · Typing a name for a new game</sub></td>
+<td><img src="docs/images/zh/menu-result.jpg" alt="任务结算"><br><sub>任务结算</sub></td>
+<td><img src="docs/images/zh/menu-name-entry.jpg" alt="起名"><br><sub>开新游戏时用键盘直接输入名字</sub></td>
 </tr>
 <tr>
-<td><img src="docs/images/subtitles.jpg" alt="中文字幕"><br><sub>中文字幕（半透明底框）· Chinese subtitles, translucent box</sub></td>
-<td><img src="docs/images/tutorial-card.jpg" alt="教学卡"><br><sub>教学卡，按键图示跟着键位与设备变化 · Tutorial card; the button pictures follow your bindings and device</sub></td>
+<td><img src="docs/images/zh/subtitles.jpg" alt="中文字幕"><br><sub>中文字幕（半透明底框）</sub></td>
+<td><img src="docs/images/zh/tutorial-card.jpg" alt="教学卡"><br><sub>教学卡，按键图示跟着键位与设备变化</sub></td>
 </tr>
 <tr>
-<td><img src="docs/images/launcher-quality.jpg" alt="启动器：画质"><br><sub>启动器 › 画质 · Launcher › Quality</sub></td>
-<td><img src="docs/images/launcher-camera.jpg" alt="启动器：镜头"><br><sub>启动器 › 镜头 · Launcher › Camera</sub></td>
+<td><img src="docs/images/zh/launcher-quality.jpg" alt="启动器：画质"><br><sub>启动器 › 画质</sub></td>
+<td><img src="docs/images/zh/launcher-camera.jpg" alt="启动器：镜头"><br><sub>启动器 › 镜头</sub></td>
 </tr>
 </table>
 
-菜单图由 `port/tools/menu_preview` 用移植自己的绘制代码离线画出，背景是本项目的标志图，不含游戏画面；启动器图由 `SM2Launcher.exe --shot` 生成。<br>
-<sub>The menu pictures are drawn offline by `port/tools/menu_preview` with the port's own drawing code over the project logo, not taken from the game; the launcher pictures come from `SM2Launcher.exe --shot`.</sub>
+菜单图由 `port/tools/menu_preview` 用移植自己的绘制代码离线画出，背景是本项目的标志图，不含游戏画面；任务、商店、结算里的文字是示例（游戏里显示的是游戏自己的文字）。启动器图由 `SM2Launcher.exe --shot` 生成。英文界面的截图在[英文部分](#screenshots)。
 
 ## 需要什么
 
@@ -112,7 +112,7 @@
   - 蜘蛛反射 Q；视角复位 Z；观察 R；锁定视角 鼠标中键；地图 Tab；暂停 Esc。
 - **沿准星射网**：右键或 F 把蛛网射向准星指着的位置；冲击蛛网会命中准星对准的敌人，射空时按原版的 30 米射程结束。选「原版」则保留游戏自己选方向的方式。
 - **出招朝准星**：鼠标镜头下，在地面、空中和爬墙时出拳、出网，主角会转向准星。每一段连击开始时重新读一次方向，起手 150 毫秒内还能继续转镜头。命中范围、伤害、阵营和锁定仍由原版判定。
-- **游戏内改键**：暂停菜单「选项 › 键盘鼠标／手柄」和启动器都能改，本局立即生效并写进 `sm2.ini`，两边共用同一份设置。
+- **游戏内改键**：暂停菜单「选项 › 操作」里的「键盘与鼠标按键」「手柄按键」和启动器都能改，本局立即生效并写进 `sm2.ini`，两边共用同一份设置。
   - 键鼠：24 个动作，每个两个键位，可以用键盘、鼠标五个键和滚轮。
   - 手柄：16 个动作，可以互换、使用扳机、恢复默认。
 - **手柄**：
@@ -125,10 +125,10 @@
 
 ### 重新绘制的菜单与页面
 
-替换的是菜单的外观和操作方式；选项、按钮和流程交给原版处理，保存、读取、购买、重试这些动作仍由游戏自己执行。手柄和键鼠都能用。
+替换的是菜单的外观和操作方式；选项、按钮和流程交给原版处理，保存、读取、购买、重试这些动作仍由游戏自己执行。手柄和键鼠都能用。菜单按游戏语言显示简体中文或英文。
 
-- **标题与暂停菜单**：暂停菜单列出继续游戏、任务、地图、状态与奖励、保存／读取、选项、返回标题画面、退出游戏，旁边显示当前目标。
-- **选项**：游戏、画面、声音、键盘鼠标、手柄五页。右侧说明每个选项的作用，改动立即生效，较长的页面可以滚动。游戏自带的选项（反转镜头、震动、摆荡模式）直接读写原版的设定，不重复做一份。
+- **标题与暂停菜单**：暂停菜单列出继续游戏、任务、地图、状态与奖励、保存／读取、选项、退出游戏，旁边显示当前目标。退出前会确认。
+- **选项**：游戏、画面、声音、操作四页。右侧说明每个选项的作用，选项有几种选择时逐一说明；改动立即生效，较长的页面可以滚动。游戏自带的选项（摆荡模式、手柄配置、震动、反转镜头、音效与音乐音量）在游戏中直接读写原版的设定，不重复做一份。
 - **进度**：任务清单与完成度、游戏统计、三个存档位。覆盖存档前会确认，存档仍由原版的存档系统写入。
 - **商店**：商品图示取自游戏当下正在画的纹理；较长的中文名分两行排；点数、已购买、点数不足的状态照原版。
 - **结算、竞速、失败、是／否、提示框**：重新排版。竞速追平纪录时显示红色「新纪录！」；按键提示只列出当下真的能按的键。
@@ -165,6 +165,7 @@
 `SM2Launcher.exe` 是新写的（Direct2D）：
 
 - 七页设置：画面、画质、操作、镜头、音频、系统、文件；Ctrl+K 快捷指令；浅色与深色主题。
+- 界面有简体中文与英文两种：「系统 › 启动器语言」，默认跟随 Windows 的显示语言。游戏语言另外设置。
 - 首次安装：选 ISO 或游戏文件夹，校验后复制，再用语言补丁生成中文版。
 - 存档备份与还原：还原前会先自动再备份一次。
 - 检查更新：只读 GitHub 上的最新版本号，可以关。
@@ -206,6 +207,7 @@ cmake --build --preset vs2022-release
 | 程序代码：`port/`、`l10n/tools/`、`l10n/patch/` | [GPL-2.0](LICENSE)，承自 black-pc |
 | 翻译数据：`l10n/loc/`（中文译文、字幕时间轴）和语言补丁 | [CC BY-NC-SA 4.0](licenses/CC-BY-NC-SA-4.0.md)：署名、非商业、相同方式共享 |
 | 中文字形 | Noto Sans SC，[SIL OFL 1.1](licenses/OFL-1.1.txt)；见 [licenses/](licenses/README.md) |
+| SDL3（发布包里的 `SDL3.dll`） | [zlib](licenses/SDL3-zlib.txt) |
 
 《Spider-Man 2》及相关角色、商标归各自权利人所有。本项目与 Activision、Treyarch、Marvel、Sony Pictures、Microsoft 无关。请使用你合法拥有的光盘。
 
@@ -260,7 +262,39 @@ WebBug2 is a native Windows port of the original Xbox **Spider-Man 2** (Treyarch
 - `sm2.exe` loads the `default.xbe` from **your own disc** and runs its x86 code directly. `sm2rt.dll` stands in for the Xbox kernel, Direct3D 8, DirectSound and XInput. It is neither an emulator nor a remake.
 - Game files are never modified; patches live in memory.
 - The Chinese version is generated on your PC from your own game files by a language patch. **Neither this repository nor its releases contain any game code or data.**
-- On top of the original game, the menus, camera, keyboard and mouse controls, button prompts and subtitles were redone. See [What differs from the original](#what-differs-from-the-original). Screenshots are at the [top of this page](#截图).
+- On top of the original game, the menus, camera, keyboard and mouse controls, button prompts and subtitles were redone. See [What differs from the original](#what-differs-from-the-original).
+- The in-game menus and the launcher are in English or Simplified Chinese.
+
+### Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/en/menu-pause.jpg" alt="Pause menu"><br><sub>Pause menu</sub></td>
+<td width="50%"><img src="docs/images/en/menu-options-video.jpg" alt="Options: Display"><br><sub>Options › Display</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/en/menu-options-controls.jpg" alt="Options: Controls"><br><sub>Options › Controls, with an explanation of each choice on the right</sub></td>
+<td><img src="docs/images/en/menu-missions.jpg" alt="Progress: Missions"><br><sub>Progress › Missions, the to-do list and completion</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/en/menu-saves.jpg" alt="Progress: Save / Load"><br><sub>Progress › Save / Load</sub></td>
+<td><img src="docs/images/en/menu-shop.jpg" alt="Upgrade shop"><br><sub>Upgrade shop</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/en/menu-result.jpg" alt="Mission results"><br><sub>Mission results</sub></td>
+<td><img src="docs/images/en/menu-name-entry.jpg" alt="Name entry"><br><sub>Typing a name for a new game</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/zh/subtitles.jpg" alt="Chinese subtitles"><br><sub>Subtitles (Simplified Chinese version), translucent box</sub></td>
+<td><img src="docs/images/en/tutorial-card.jpg" alt="Tutorial card"><br><sub>Tutorial card; the button pictures follow your bindings and device</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/en/launcher-quality.jpg" alt="Launcher: Quality"><br><sub>Launcher › Quality</sub></td>
+<td><img src="docs/images/en/launcher-camera.jpg" alt="Launcher: Camera"><br><sub>Launcher › Camera</sub></td>
+</tr>
+</table>
+
+The menu pictures are drawn offline by `port/tools/menu_preview --en` with the port's own drawing code over the project logo, not taken from the game; the goals, shop items and results in them are made-up samples (in the game they are the game's own text). The launcher pictures come from `SM2Launcher.exe --shot --ui-lang en`.
 
 ### Requirements
 
@@ -273,11 +307,11 @@ WebBug2 is a native Windows port of the original Xbox **Spider-Man 2** (Treyarch
 ### Install
 
 1. Download `WebBug2-<version>-win32.zip` from [Releases](../../releases) and unzip it anywhere.
-2. Run `SM2Launcher.exe`. The first time, it opens Files › Game files and Simplified Chinese:
+2. Run `SM2Launcher.exe`. The first time, it opens Files › Game files & Simplified Chinese:
    - **Choose ISO…** picks your disc image; the game files are checked and copied to `game\` next to the launcher;
    - or **Choose folder…** picks an extracted folder that contains `default.xbe`.
 3. The launcher then builds `lang\zh-Hans` from the language patch, checking SHA-256 throughout. This takes a few seconds to a minute.
-4. Press Start. Switch the game language (Simplified Chinese or English) on the System page.
+4. Press Start game. Switch the game language (Simplified Chinese or English) on the System page.
 
 Settings are kept in `sm2.ini`, saves in `savedata\` and the log in `sm2.log`, all next to the program.
 
@@ -327,11 +361,11 @@ The port runs the original game code: levels, story, missions, combat numbers an
 
 - **Keyboard and mouse.** The default layout follows modern Spider-Man PC games:
   - Move WASD; Jump Space; Attack/Action left mouse button or E; Web right mouse button or F; Dodge/Stick left Ctrl;
-  - Swing mouse side button 1 or C; Sprint left Shift;
+  - Swing mouse side button 1 (Mouse 4) or C; Sprint left Shift;
   - Spider Reflexes Q; Reset view Z; Look R; Lock view middle mouse button; Map Tab; Pause Esc.
 - **Webs along the crosshair.** The right mouse button or F shoots a web where the crosshair points. Impact webs hit the enemy under the crosshair; a web into empty space ends at the original 30 m range. The Original choice keeps the game's own direction picking.
 - **Attacks toward the crosshair.** With the mouse camera, punches and webs on the ground, in the air and while wall-crawling turn the hero toward the crosshair. The direction is read again at the start of every combo hit, and the camera can still turn during the first 150 ms. Hit range, damage, factions and lock-on are still decided by the original game.
-- **In-game rebinding.** Rebind in the pause menu (Options › Keyboard and mouse / Controller) or in the launcher. Changes apply at once, are written to `sm2.ini`, and both places share the same settings.
+- **In-game rebinding.** Rebind in the pause menu (Options › Controls: Keyboard & mouse bindings, Controller bindings) or in the launcher. Changes apply at once, are written to `sm2.ini`, and both places share the same settings.
   - Keyboard and mouse: 24 actions with two bindings each, using keys, five mouse buttons and the wheel.
   - Controller: 16 actions that can be swapped, put on the triggers, or reset to the default.
 - **Controllers.**
@@ -344,10 +378,10 @@ The port runs the original game code: levels, story, missions, combat numbers an
 
 **Redrawn menus and pages**
 
-The port replaces how the menus look and how you operate them. Choices, buttons and the flow are handed to the original game, which still does the saving, loading, buying and retrying. Both controllers and keyboard and mouse work.
+The port replaces how the menus look and how you operate them. Choices, buttons and the flow are handed to the original game, which still does the saving, loading, buying and retrying. Both controllers and keyboard and mouse work. The menus are in English or Simplified Chinese, following the game language.
 
-- **Title and pause menus.** The pause menu lists Continue, Missions, Map, Status and rewards, Save/Load, Options, Return to title and Quit, with the current objective beside it.
-- **Options.** Five pages: Game, Video, Audio, Keyboard and mouse, Controller. The right-hand side explains each choice, changes apply at once, and long pages scroll. The game's own options (invert camera, vibration, swing mode) are read and written in the original settings instead of being duplicated.
+- **Title and pause menus.** The pause menu lists Resume, Missions, Map, Stats, Save / Load, Options and Quit game, with the current objective beside it. Quitting asks first.
+- **Options.** Four pages: Game, Display, Sound, Controls. The right-hand side explains each option, and each of its choices when it has several; changes apply at once, and long pages scroll. In the game, the game's own options (swing mode, controller layout, vibration, camera invert, sound and music volume) are read and written in the original settings instead of being duplicated.
 - **Progress.** Mission list and completion, game statistics, and three save slots. Overwriting a save asks first; saves are still written by the original save system.
 - **Shop.** Item pictures come from the textures the game is drawing at that moment. Long Chinese names wrap onto two lines. Points, bought and not-enough-points states follow the original.
 - **Results, races, failure, yes/no and message boxes.** New layouts. Tying a race record shows a red "New record!" banner, and button prompts list only the buttons that actually work at that moment.
@@ -384,6 +418,7 @@ These were mistakes in the earlier port layer (Direct3D 8 → 9), or problems th
 `SM2Launcher.exe` is new (Direct2D):
 
 - Seven settings pages: Display, Quality, Controls, Camera, Audio, System, Files; a Ctrl+K command palette; light and dark themes.
+- English or Simplified Chinese interface: System › Launcher language, following the Windows display language by default. The game language is a separate setting.
 - First-run setup: choose an ISO or a game folder, check and copy it, then build the Chinese version from the language patch.
 - Save backup and restore; restoring makes another backup first.
 - Update check: reads only the latest version number from GitHub, and can be turned off.
@@ -405,7 +440,7 @@ These were mistakes in the earlier port layer (Direct3D 8 → 9), or problems th
 - Controllers other than Xbox ones (PlayStation, Switch and others) go through SDL3 and have only been tested with SDL's virtual controllers, not real hardware. Please report problems.
 - Buttons map by position: the bottom B button on a Switch controller is Xbox A. Switch and other controllers show Xbox button prompts.
 - Only 4:3 and 16:9 are supported, not other aspect ratios such as 16:10 or 21:9.
-- To report a problem, use Files › Create issue report in the launcher (it zips `sm2.log`, settings, crash dumps and system information with paths removed) and attach the zip to [Issues](../../issues).
+- To report a problem, use Files › Make a problem report in the launcher (it zips `sm2.log`, settings, crash dumps and system information with paths removed) and attach the zip to [Issues](../../issues).
 
 ### Build from source
 
@@ -450,7 +485,7 @@ All of these load the original XBE, run its x86 code directly and replace the ke
 
 **Tools and resources**
 
-- [SDL3](https://libsdl.org) (zlib): controllers other than Xbox ones, hot-plugging and rumble. The `SDL3.dll` in the release is the official build.
+- [SDL3](https://libsdl.org) (zlib): controllers other than Xbox ones, hot-plugging and rumble. The `SDL3.dll` in the release is the official build; its licence is in [licenses/SDL3-zlib.txt](licenses/SDL3-zlib.txt).
 - [XbSymbolDatabase](https://github.com/Cxbx-Reloaded/XbSymbolDatabase): identifying the XDK functions statically linked into the XBE (`port/notes/`, `port/tools/xbe/`).
 - [extract-xiso](https://github.com/XboxDev/extract-xiso): reference for the XDVDFS format. The launcher and `l10n/tools/xiso_*.py` are our own implementations.
 - [Capstone](https://www.capstone-engine.org/): disassembly in the development tools.

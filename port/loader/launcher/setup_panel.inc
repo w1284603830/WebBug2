@@ -73,25 +73,25 @@ bool recycle(const std::wstring &dir)
 // lang\zh-Hans from the patch and the game in game_dir (on the job thread)
 bool sj_install_lang(const std::wstring &game_dir)
 {
-    sj_stage(L"正在读取语言补丁…");
+    sj_stage(T(L"正在读取语言补丁…", L"Reading the language patch…"));
     setup::LangPatch p;
     std::wstring err;
     if (!setup::lp_read(patch_file(), p, err)) { sj_fail(err); return false; }
     std::wstring part = lang_dir() + L".partial", old = lang_dir() + L".old";
-    if (!recycle(part) || !recycle(old)) { sj_fail(L"无法清理上次未完成的 lang\\zh-Hans"); return false; }
+    if (!recycle(part) || !recycle(old)) { sj_fail(T(L"无法清理上次未完成的 lang\\zh-Hans", L"Can't clean up the unfinished lang\\zh-Hans from last time")); return false; }
     g_sjp.done = 0;
     g_sjp.total = p.work();
-    sj_stage(L"正在生成简体中文版（校验原档、写入补丁）…");
+    sj_stage(T(L"正在生成简体中文版（校验原档、写入补丁）…", L"Building the Simplified Chinese version (checking originals, writing the patch)…"));
     if (!setup::lp_apply(p, game_dir, part, g_sjp, err)) {
         recycle(part);
         sj_fail(err);
         return false;
     }
     if (setup::exists(lang_dir()) && !MoveFileExW(lang_dir().c_str(), old.c_str(), 0)) {
-        sj_fail(L"lang\\zh-Hans 正在使用中（游戏还开着？）");
+        sj_fail(T(L"lang\\zh-Hans 正在使用中（游戏还开着？）", L"lang\\zh-Hans is in use (is the game still open?)"));
         return false;
     }
-    if (!MoveFileExW(part.c_str(), lang_dir().c_str(), 0)) { sj_fail(L"无法写入 lang\\zh-Hans"); return false; }
+    if (!MoveFileExW(part.c_str(), lang_dir().c_str(), 0)) { sj_fail(T(L"无法写入 lang\\zh-Hans", L"Can't write lang\\zh-Hans")); return false; }
     recycle(old);
     g_sj_lang_done = true;
     return true;
@@ -101,36 +101,36 @@ bool world_xbe(const std::wstring &dir) { return setup::file_sha256(dir + L"\\de
 
 void sj_run_iso(std::wstring iso)
 {
-    sj_stage(L"正在读取光盘镜像…");
+    sj_stage(T(L"正在读取光盘镜像…", L"Reading the disc image…"));
     setup::Xiso x;
     std::wstring err;
     if (!setup::xiso_open(iso, x, err)) { sj_fail(err); return; }
     const setup::XEntry *xbe = x.find(L"default.xbe");
-    if (!xbe) { sj_fail(L"镜像里没有 default.xbe"); return; }
+    if (!xbe) { sj_fail(T(L"镜像里没有 default.xbe", L"No default.xbe in the image")); return; }
     if (setup::xiso_sha256(x, *xbe) != setup::kWorldXbeSha256) {
-        sj_fail(L"这不是 Spider-Man 2（World）的光盘：需要 World 版（区域代码 7，带英文语音）");
+        sj_fail(T(L"这不是 Spider-Man 2（World）的光盘：需要 World 版（区域代码 7，带英文语音）", L"This is not the Spider-Man 2 (World) disc: the World version is needed (region code 7, English voices)"));
         return;
     }
     std::wstring game = g_dir + L"\\game", part = game + L".partial";
     if (setup::exists(game)) {
-        if (!world_xbe(game)) { sj_fail(L"已有一个 game 资料夹，里面不是 World 版：请先把它改名或移走"); return; }
+        if (!world_xbe(game)) { sj_fail(T(L"已有一个 game 资料夹，里面不是 World 版：请先把它改名或移走", L"There is already a game folder that is not the World version: rename or move it first")); return; }
     } else {
         ULARGE_INTEGER free = {};
         if (GetDiskFreeSpaceExW(g_dir.c_str(), &free, nullptr, nullptr) && free.QuadPart < x.bytes + (400ull << 20)) {
-            sj_fail(L"磁盘空间不足：需要约 " + std::to_wstring((x.bytes + (400ull << 20)) >> 20) + L" MB");
+            sj_fail(T(L"磁盘空间不足：需要约 ", L"Not enough disk space: needs about ") + std::to_wstring((x.bytes + (400ull << 20)) >> 20) + L" MB");
             return;
         }
-        if (!recycle(part)) { sj_fail(L"无法清理上次未完成的 game.partial"); return; }
+        if (!recycle(part)) { sj_fail(T(L"无法清理上次未完成的 game.partial", L"Can't clean up the unfinished game.partial from last time")); return; }
         g_sjp.done = 0;
         g_sjp.total = x.bytes;
-        sj_stage(L"正在解出游戏文件…");
+        sj_stage(T(L"正在解出游戏文件…", L"Extracting the game files…"));
         if (!setup::xiso_extract(x, part, g_sjp, err)) {
             recycle(part);
             sj_fail(err);
             return;
         }
-        if (!world_xbe(part)) { recycle(part); sj_fail(L"解出的 default.xbe 校验不符"); return; }
-        if (!MoveFileExW(part.c_str(), game.c_str(), 0)) { sj_fail(L"无法把 game.partial 改名为 game"); return; }
+        if (!world_xbe(part)) { recycle(part); sj_fail(T(L"解出的 default.xbe 校验不符", L"The extracted default.xbe failed its check")); return; }
+        if (!MoveFileExW(part.c_str(), game.c_str(), 0)) { sj_fail(T(L"无法把 game.partial 改名为 game", L"Can't rename game.partial to game")); return; }
     }
     g_sj_game.clear();
     g_sj_set_game = true;
@@ -140,9 +140,9 @@ void sj_run_iso(std::wstring iso)
 
 void sj_run_folder(std::wstring dir)
 {
-    sj_stage(L"正在校验 default.xbe…");
-    if (!setup::exists(dir + L"\\default.xbe")) { sj_fail(L"这个资料夹里没有 default.xbe"); return; }
-    if (!world_xbe(dir)) { sj_fail(L"这个 default.xbe 不是 Spider-Man 2（World）"); return; }
+    sj_stage(T(L"正在校验 default.xbe…", L"Checking default.xbe…"));
+    if (!setup::exists(dir + L"\\default.xbe")) { sj_fail(T(L"这个资料夹里没有 default.xbe", L"No default.xbe in this folder")); return; }
+    if (!world_xbe(dir)) { sj_fail(T(L"这个 default.xbe 不是 Spider-Man 2（World）", L"This default.xbe is not Spider-Man 2 (World)")); return; }
     g_sj_game = dir;
     g_sj_set_game = true;
     if (setup::exists(patch_file()) && !sj_install_lang(dir)) return;
@@ -187,7 +187,7 @@ void sj_finish()
     if (g_sj_lang_done && (g_setup_first || g_set.game_language != "zh-Hans")) g_set.game_language = "zh-Hans";
     if (g_sj_set_game || g_sj_lang_done) changed();
     save_settings();
-    if (s == kSetupOk) toast(g_sj_lang_done ? L"简体中文版已就绪" : L"游戏文件已就绪");
+    if (s == kSetupOk) toast(g_sj_lang_done ? T(L"简体中文版已就绪", L"Simplified Chinese ready") : T(L"游戏文件已就绪", L"Game files ready"));
     else {
         std::lock_guard<std::mutex> l(g_sj_mx);
         toast(g_sj_err, false);
@@ -202,11 +202,11 @@ std::wstring pick(bool folder)
     DWORD o = 0;
     d->GetOptions(&o);
     d->SetOptions(o | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | (folder ? FOS_PICKFOLDERS : FOS_FILEMUSTEXIST));
-    if (folder) d->SetTitle(L"选择放着 default.xbe 的游戏资料夹");
+    if (folder) d->SetTitle(T(L"选择放着 default.xbe 的游戏资料夹", L"Choose the game folder that holds default.xbe"));
     else {
-        COMDLG_FILTERSPEC f[] = {{L"Xbox 光盘镜像 (*.iso, *.xiso)", L"*.iso;*.xiso"}, {L"所有文件", L"*.*"}};
+        COMDLG_FILTERSPEC f[] = {{T(L"Xbox 光盘镜像 (*.iso, *.xiso)", L"Xbox disc images (*.iso, *.xiso)"), L"*.iso;*.xiso"}, {T(L"所有文件", L"All files"), L"*.*"}};
         d->SetFileTypes(2, f);
-        d->SetTitle(L"选择 Spider-Man 2（World）的光盘镜像");
+        d->SetTitle(T(L"选择 Spider-Man 2（World）的光盘镜像", L"Choose the Spider-Man 2 (World) disc image"));
     }
     IShellItem *it = nullptr;
     if (SUCCEEDED(d->Show(g_hwnd)) && SUCCEEDED(d->GetResult(&it))) {
@@ -270,10 +270,10 @@ bool setup_on_key(WPARAM wp)
 
 std::wstring setup_hint()
 {
-    if (g_sj == kSetupRunning) return L"可以随时取消：已写入的部分会移到资源回收筒，下次重新开始。";
+    if (g_sj == kSetupRunning) return T(L"可以随时取消：已写入的部分会移到资源回收筒，下次重新开始。", L"You can cancel at any time: what was written goes to the Recycle Bin and the next run starts over.");
     if (g_xbe != kXbeOk)
-        return L"需要你自己的 Spider-Man 2（World）光盘：可选整盘 ISO（约 7.8 GB）或解出的资料夹。游戏文件会复制到启动器旁的 game 资料夹（约 1.6 GB）。";
-    return L"简体中文版由语言补丁在本机生成：只用到你自己的游戏文件，补丁里不含游戏资料。";
+        return T(L"需要你自己的 Spider-Man 2（World）光盘：可选整盘 ISO（约 7.8 GB）或解出的资料夹。游戏文件会复制到启动器旁的 game 资料夹（约 1.6 GB）。", L"Needs your own Spider-Man 2 (World) disc: a full ISO (about 7.8 GB) or an extracted folder. The files are copied to “game” next to the launcher (about 1.6 GB).");
+    return T(L"简体中文版由语言补丁在本机生成：只用到你自己的游戏文件，补丁里不含游戏资料。", L"Built on this PC from the language patch, using only your own game files; the patch holds no game data.");
 }
 
 std::wstring mb(uint64_t b)
@@ -310,9 +310,9 @@ void paint_setup(float p)
     float dy = (1 - p) * 10;
     float since = (float)(g_time - g_setup_t);
     bool busy = g_sj == kSetupRunning;
-    text(L"游戏文件与简体中文版", rect(X0, ROW_Y - 8 + dy, 400, 26), fmt(17, 700), C.fg);
-    text(L"只需要做一次。用你自己的光盘镜像，本程序不含任何游戏资料。", rect(X0, ROW_Y + 18 + dy, 460, 18), fmt(11.5f), C.muted);
-    paint_button(rect(X1 - 78, ROW_Y - 4 + dy, 78, 32), L"完成", true, !busy, 40);
+    text(T(L"游戏文件与简体中文版", L"Game files & Simplified Chinese"), rect(X0, ROW_Y - 8 + dy, 400, 26), fmt(17, 700), C.fg);
+    text(T(L"只需要做一次。用你自己的光盘镜像，本程序不含任何游戏资料。", L"Only needed once. Uses your own disc image; this program contains no game data."), rect(X0, ROW_Y + 18 + dy, 460, 18), fmt(11.5f), C.muted);
+    paint_button(rect(X1 - 78, ROW_Y - 4 + dy, 78, 32), T(L"完成", L"Done"), true, !busy, 40);
 
     auto card = [&](int i, float y, float h, const wchar_t *title, const std::wstring &status, D2D1_COLOR_F dot,
                     const std::wstring &detail) {
@@ -336,28 +336,28 @@ void paint_setup(float p)
     std::wstring st, detail;
     D2D1_COLOR_F dot;
     switch ((int)g_xbe) {
-    case kXbeOk: st = L"已找到 Spider-Man 2（World）· 已校验"; dot = kGreen; detail = g_xbe_path; break;
-    case kXbeChecking: st = L"正在校验 default.xbe…"; dot = rgba(214, 160, 40); detail = g_xbe_path; break;
-    case kXbeUnknown: st = L"找到的 default.xbe 不是 World 版"; dot = kAccent; detail = g_xbe_path; break;
-    default: st = L"还没有游戏文件"; dot = kAccent; detail = L"选择光盘镜像（ISO）会把游戏文件复制到 " + g_dir + L"\\game"; break;
+    case kXbeOk: st = T(L"已找到 Spider-Man 2（World）· 已校验", L"Spider-Man 2 (World) found · verified"); dot = kGreen; detail = g_xbe_path; break;
+    case kXbeChecking: st = T(L"正在校验 default.xbe…", L"Checking default.xbe…"); dot = rgba(214, 160, 40); detail = g_xbe_path; break;
+    case kXbeUnknown: st = T(L"找到的 default.xbe 不是 World 版", L"The default.xbe found is not the World version"); dot = kAccent; detail = g_xbe_path; break;
+    default: st = T(L"还没有游戏文件", L"No game files yet"); dot = kAccent; detail = T(L"选择光盘镜像（ISO）会把游戏文件复制到 ", L"Choosing a disc image (ISO) copies the game files to ") + g_dir + L"\\game"; break;
     }
     float y1 = ROW_Y + 56, h1 = 132;
-    float off = card(0, y1, h1, L"游戏文件", st, dot, detail);
+    float off = card(0, y1, h1, T(L"游戏文件", L"Game files"), st, dot, detail);
     bool need_game = g_xbe != kXbeOk;
-    paint_button(rect(X1 - 16 - 120 - 10 - 120, y1 + off + h1 - 46, 120, 32), L"选择 ISO…", need_game, !busy && !g_dry, 41);
-    paint_button(rect(X1 - 16 - 120, y1 + off + h1 - 46, 120, 32), L"选择资料夹…", false, !busy && !g_dry, 42);
+    paint_button(rect(X1 - 16 - 120 - 10 - 120, y1 + off + h1 - 46, 120, 32), T(L"选择 ISO…", L"Choose ISO…"), need_game, !busy && !g_dry, 41);
+    paint_button(rect(X1 - 16 - 120, y1 + off + h1 - 46, 120, 32), T(L"选择资料夹…", L"Choose folder…"), false, !busy && !g_dry, 42);
 
     // 2 Simplified Chinese
     std::wstring ver = setup::from_utf8(g_ls.patch_ver), inst = setup::from_utf8(g_ls.inst_ver);
-    if (!g_ls.patch && g_ls.inst_xbe.empty()) { st = L"缺少语言补丁 patches\\zh-Hans.sm2p"; dot = kAccent; }
-    else if (lang_current()) { st = L"已安装 " + inst; dot = kGreen; }
-    else if (!g_ls.inst_xbe.empty()) { st = L"可更新到 " + ver + L"（已安装 " + inst + L"）"; dot = rgba(214, 160, 40); }
-    else { st = L"未安装 · 语言补丁 " + ver; dot = rgba(214, 160, 40); }
-    detail = L"生成到 " + lang_dir() + L"，约 310 MB";
+    if (!g_ls.patch && g_ls.inst_xbe.empty()) { st = T(L"缺少语言补丁 patches\\zh-Hans.sm2p", L"Missing language patch patches\\zh-Hans.sm2p"); dot = kAccent; }
+    else if (lang_current()) { st = T(L"已安装 ", L"Installed ") + inst; dot = kGreen; }
+    else if (!g_ls.inst_xbe.empty()) { st = T(L"可更新到 ", L"Update available: ") + ver + T(L"（已安装 ", L" (installed ") + inst + T(L"）", L")"); dot = rgba(214, 160, 40); }
+    else { st = T(L"未安装 · 语言补丁 ", L"Not installed · language patch ") + ver; dot = rgba(214, 160, 40); }
+    detail = T(L"生成到 ", L"Builds into ") + lang_dir() + T(L"，约 310 MB", L", about 310 MB");
     float y2 = y1 + h1 + 14, h2 = 132;
-    off = card(1, y2, h2, L"简体中文版", st, dot, detail);
+    off = card(1, y2, h2, T(L"简体中文版", L"Simplified Chinese"), st, dot, detail);
     bool can = !busy && !g_dry && g_xbe == kXbeOk && g_ls.patch;
-    paint_button(rect(X1 - 16 - 120, y2 + off + h2 - 46, 120, 32), lang_current() ? L"重新生成" : L"安装",
+    paint_button(rect(X1 - 16 - 120, y2 + off + h2 - 46, 120, 32), lang_current() ? T(L"重新生成", L"Rebuild") : T(L"安装", L"Install"),
                  !lang_current(), can, 43);
 
     // the job
@@ -372,7 +372,7 @@ void paint_setup(float p)
         }
         uint64_t done = g_sjp.done, total = g_sjp.total;
         float frac = total ? (float)((double)done / (double)total) : 0.0f;
-        std::wstring line = s == kSetupRunning ? stage : s == kSetupOk ? std::wstring(L"完成") : L"没有完成：" + err;
+        std::wstring line = s == kSetupRunning ? stage : s == kSetupOk ? std::wstring(T(L"完成", L"Done")) : T(L"没有完成：", L"Not finished: ") + err;
         if (s == kSetupRunning && total) line += L"  " + std::to_wstring((int)(frac * 100)) + L"% · " + mb(done) + L" / " + mb(total);
         text(line, rect(X0, y3, X1 - X0 - 110, 20), fmt(12, 600), s == kSetupFailed ? kAccent : C.fg);
         D2D1_RECT_F bar = rect(X0, y3 + 28, X1 - X0 - 110, 6);
@@ -384,7 +384,7 @@ void paint_setup(float p)
             bool hv = inside(cb, g_mx, g_my);
             fill_rr(cb, 10, hv ? C.surface2 : C.surface);
             stroke_rr(cb, 10, C.hair_s);
-            text(g_sjp.cancel ? L"正在取消…" : L"取消", cb, fmt(12.5f, 600), C.fg, 1);
+            text(g_sjp.cancel ? T(L"正在取消…", L"Cancelling…") : T(L"取消", L"Cancel"), cb, fmt(12.5f, 600), C.fg, 1);
             if (g_setup_open) hit(cb, 44);
             g_anim = true;
         }
