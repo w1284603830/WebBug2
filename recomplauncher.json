@@ -1,0 +1,135 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "WebBug2 (Spider-Man 2)",
+  "repo": "w1284603830/WebBug2",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Spider-Man 2 (World) Xbox disc image (.iso), or its extracted folder with default.xbe.",
+      "help": "Only the World release works (region code 7, English voices). Its files are copied into the game's folder, so you can move or delete your copy afterwards.",
+      "formats": [{ "type": "file", "extensions": ["iso", "xiso"] }, { "type": "folder" }],
+      "check": { "xdvdfs": "default.xbe", "file": "default.xbe" }
+    }
+  ],
+  "start": { "program": ["sm2.exe"] },
+  "prepare": {
+    "program": ["SM2Launcher.exe"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "Copying the game files and building the Simplified Chinese version",
+    "done": ["{install}/game/default.xbe", "{install}/lang/zh-Hans/manifest.json"],
+    "keeps_copy": true
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{install}/sm2.ini" }],
+      "new": { "game_language": "en" }
+    }
+  ],
+  "saves": ["{install}/savedata", "{install}/sm2.ini"],
+  "folders": {
+    "game": [{ "path": "{install}/game" }],
+    "saves": [{ "path": "{install}/savedata" }],
+    "logs": [{ "path": "{install}" }]
+  },
+  "settings": [
+    {
+      "id": "language", "label": "Game language",
+      "help": "English is the original and the default. Simplified Chinese is built on your PC from the language patch when the game is installed.",
+      "choices": [
+        { "label": "English", "set": { "game_language": "en" } },
+        { "label": "Simplified Chinese", "set": { "game_language": "zh-Hans" } }
+      ],
+      "defaults": { "game_language": "en" }
+    },
+    {
+      "id": "window", "label": "Window", "group": "Video",
+      "help": "Fullscreen is borderless and fills the screen. Windowed opens a window you can resize.",
+      "choices": [
+        { "label": "Windowed", "set": { "fullscreen": "0" } },
+        { "label": "Fullscreen", "set": { "fullscreen": "1" } }
+      ],
+      "defaults": { "fullscreen": "0" }
+    },
+    {
+      "id": "shape", "label": "Picture", "group": "Video",
+      "help": "16:9 widens the view; menus and the HUD keep their shape. 4:3 is the original.",
+      "choices": [
+        { "label": "4:3 (original)", "set": { "widescreen": "0" } },
+        { "label": "16:9", "set": { "widescreen": "1" } }
+      ],
+      "defaults": { "widescreen": "0" }
+    },
+    {
+      "id": "resolution", "label": "Resolution", "group": "Video",
+      "help": "The lines the game draws (the Xbox drew 480). More is sharper and needs a faster graphics card.",
+      "choices": [
+        { "label": "Window size", "set": { "render": "native", "render_factor": "1.00" } },
+        { "label": "480 (Xbox)", "set": { "render": "scale", "scale": "1.000" } },
+        { "label": "720", "set": { "render": "scale", "scale": "1.500" } },
+        { "label": "960", "set": { "render": "scale", "scale": "2.000" } },
+        { "label": "1080", "set": { "render": "scale", "scale": "2.250" } },
+        { "label": "1440", "set": { "render": "scale", "scale": "3.000" } },
+        { "label": "1920", "set": { "render": "scale", "scale": "4.000" } }
+      ],
+      "defaults": { "render": "scale", "scale": "3.000", "render_factor": "1.00" }
+    },
+    {
+      "id": "frame_rate", "label": "Frame rate", "group": "Video",
+      "help": "60 uses the game's own 60 fps mode, which steps the game by the clock. 30 is the Xbox's rate.",
+      "choices": [
+        { "label": "30 (original)", "set": { "fps60": "0" } },
+        { "label": "60", "set": { "fps60": "1" } }
+      ],
+      "defaults": { "fps60": "0" }
+    },
+    {
+      "id": "aa", "label": "Anti-aliasing", "group": "Video",
+      "help": "SMAA smooths edges and keeps text sharp; FXAA is softer. There is no MSAA: the game reads its depth buffer.",
+      "choices": [
+        { "label": "SMAA", "set": { "aa": "1", "aa_method": "smaa" } },
+        { "label": "FXAA", "set": { "aa": "1", "aa_method": "fxaa" } },
+        { "label": "Off", "set": { "aa": "0" } }
+      ],
+      "defaults": { "aa": "1", "aa_method": "smaa" }
+    },
+    {
+      "id": "motion_blur", "label": "Motion blur", "group": "Video",
+      "help": "The game's own full-screen blur, as on the Xbox.",
+      "choices": [
+        { "label": "On", "set": { "motion_blur": "1" } },
+        { "label": "Off", "set": { "motion_blur": "0" } }
+      ],
+      "defaults": { "motion_blur": "1" }
+    },
+    {
+      "id": "filtering", "label": "Texture filtering", "group": "Video",
+      "help": "Keeps ground and walls sharp at a slant. Off is the Xbox's own filtering.",
+      "choices": [
+        { "label": "Off", "set": { "anisotropy": "0" } },
+        { "label": "2x", "set": { "anisotropy": "2" } },
+        { "label": "4x", "set": { "anisotropy": "4" } },
+        { "label": "8x", "set": { "anisotropy": "8" } },
+        { "label": "16x", "set": { "anisotropy": "16" } }
+      ],
+      "defaults": { "anisotropy": "8" }
+    },
+    {
+      "id": "fps_overlay", "label": "Show FPS", "group": "Video",
+      "help": "The frame rate in a corner of the picture.",
+      "choices": [
+        { "label": "Off", "set": { "fps_overlay": "0" } },
+        { "label": "On", "set": { "fps_overlay": "1" } }
+      ],
+      "defaults": { "fps_overlay": "0" }
+    }
+  ],
+  "actions": [
+    { "id": "saves", "label": "Saves", "help": "The game's saves: the Xbox hard disk it writes to.", "open": "saves" }
+  ],
+  "system": {
+    "windows": { "version": "10", "graphics": { "d3d9": "9" } }
+  }
+}

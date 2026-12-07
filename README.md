@@ -62,6 +62,8 @@
 
 设置保存在 `sm2.ini`，存档在 `savedata\`，记录在 `sm2.log`，都在程序旁边。
 
+也可以用 [RecompLauncher](https://recomplauncher.com)：发布包里附有 `recomplauncher.json`。在 RecompLauncher 里选好光盘镜像（或解出的文件夹）后，它用同样的步骤复制游戏文件、生成简体中文版，之后按 Play 直接启动 `sm2.exe`。从 RecompLauncher 安装时游戏默认是英文，要玩中文版，在它的游戏页把「Game language」改成「Simplified Chinese」。语言和主要的画面设置都在这个游戏页里，其余设置打开游戏文件夹里的 `SM2Launcher.exe` 修改。更新由 RecompLauncher 负责，从它启动时启动器不会自己检查更新。
+
 ## 与原版的不同
 
 移植执行的是原版的游戏代码：关卡、剧情、任务、战斗数值和存档格式都没有改。改动集中在显示、镜头、操作和界面这几层，大部分可以在启动器或暂停菜单里关掉，回到原版的行为。
@@ -313,6 +315,8 @@ The menu pictures are drawn offline by `port/tools/menu_preview --en` with the p
 4. Press Start game. Switch the game language (Simplified Chinese or English) on the System page.
 
 Settings are kept in `sm2.ini`, saves in `savedata\` and the log in `sm2.log`, all next to the program.
+
+[RecompLauncher](https://recomplauncher.com) works too: every release carries a `recomplauncher.json`. Once you pick your disc image (or extracted folder) there, it copies the game files and builds the Simplified Chinese version the same way, and Play starts `sm2.exe` directly. Installed this way the game starts in English; to play in Simplified Chinese, set Game language on its game page. The language and the main video settings are on that page; for the rest, open `SM2Launcher.exe` in the game's folder. RecompLauncher keeps WebBug2 up to date, so the launcher doesn't check for updates when started from it.
 
 ### What differs from the original
 
