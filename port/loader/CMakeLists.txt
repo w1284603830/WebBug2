@@ -60,6 +60,7 @@ add_library(sm2rt SHARED
   src/sm2_pages.cpp
   src/sm2_batch3.cpp
   src/sm2_subtitles.cpp
+  src/sm2_english_subs.cpp
   src/menu/menu_canvas.cpp
   src/menu/menu_pages.cpp
   art/art.rc

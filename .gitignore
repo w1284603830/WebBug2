@@ -8,6 +8,7 @@
 *.i64
 *.idb
 *.bin.bak
+SUBS_EN.bin
 # Work folders: extracted game text, rebuilt language files, test output
 /l10n/work/
 /l10n/paths.local.json

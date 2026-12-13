@@ -955,8 +955,7 @@ void apply_viewport()
 // (+0x1DBC, waited on by D3DDevice_BlockUntilVerticalBlank and game threads) and calls the callback set
 // with SetVerticalBlankCallback (+0x1DB8) with a D3DVBLANKDATA {VBlank, Swap, Flags}.
 std::atomic<uint32_t> g_vblank_count, g_swap_count;
-std::atomic<int64_t> g_vblank_qpc; // the host counter at the last vblank (frame interpolation: time left before the next)
-std::atomic<int64_t> g_timer_tick_qpc; // zero on the display-synchronised path
+std::atomic<int64_t> g_vblank_qpc; // delivered tick, regardless of whether DwmFlush or the timer woke us
 HANDLE g_vblank_wake = CreateEventW(nullptr, FALSE, FALSE, nullptr); // wakes pace_swap at each vblank
 std::atomic<uint32_t> g_blocked_vb{0}; // last vblank returned by BlockUntilVerticalBlank (Trap T3)
 
@@ -1018,9 +1017,7 @@ void __stdcall vblank_thread(void *)
             last.QuadPart = now.QuadPart - due < period ? due : now.QuadPart;
         } else last = now;
         // Consumers timestamp the delivered vblank; the deadline above maintains cadence.
-        g_vblank_qpc = now.QuadPart;
-        if (!flush && g_cfg.speed == 1.0f) g_timer_tick_qpc = now.QuadPart;
-        else g_timer_tick_qpc = 0;
+        g_vblank_qpc = g_cfg.speed == 1.0f ? now.QuadPart : 0;
         uint32_t vb = ++g_vblank_count;
         SetEvent(g_vblank_wake);
         from_display += synced;
@@ -1410,11 +1407,12 @@ void pace_swap(uint32_t *out_now_vb = nullptr, uint32_t *out_missed = nullptr)
     if (n) {
         uint32_t target = last_vb + n, now = g_vblank_count.load();
         if (now >= target && !(iv & 0x80000000)) {
-            // At 60 on a non-60-Hz desktop the vblank is a software deadline.
-            // A frame just past it can use this unconsumed tick once. Waiting for
-            // another tick here turned a 17-19 ms frame into a 33 ms frame.
+            // Both clocks drive the same emulated flip. DwmFlush reports the last
+            // composition, not a wait required by the host's immediate Present.
+            // Use a just-delivered tick once rather than quantising ~17 ms to 33 ms.
+            // last_vb consumes the tick below. Never advance it ahead of the clock.
             if (last_vb && iv == 1 && g_cfg.fps60) {
-                const int64_t tick = g_timer_tick_qpc.load();
+                const int64_t tick = g_vblank_qpc.load();
                 static const int64_t grace = [] {
                     LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f.QuadPart*3/1000;
                 }();
@@ -1435,22 +1433,23 @@ void pace_swap(uint32_t *out_now_vb = nullptr, uint32_t *out_missed = nullptr)
     perf::pace_end(now_vb - last_vb, n ? n : 1, recent_tick);
     // Report delivered presentation intervals over ten seconds of vblanks.
     // The first frame (no previous vblank) is not counted.
-    static uint32_t win_frames, win_late, win_vb, win_wanted;
+    static uint32_t win_frames, win_late, win_vb, win_wanted, win_recent;
     static ULONGLONG last_told;
     if (last_vb && n) {
         uint32_t took = now_vb - last_vb;
         win_frames++;
         win_vb += took;
         win_wanted += n;
+        win_recent += recent_tick;
         if (took > n) win_late++;
         if (win_vb >= 600) {
             ULONGLONG t = GetTickCount64();
-            if (win_late * 10 > win_frames && (!last_told || t - last_told >= 60000)) {
-                logf("[d3d] pacing: %u of %u frames late, %.0f%% of requested presentation rate (%u fps)",
-                     win_late, win_frames, 100.0 * win_wanted / win_vb, n == 1 ? 60u : 60u / n);
+            if ((win_late * 10 > win_frames || win_recent) && (!last_told || t - last_told >= 60000)) {
+                logf("[d3d] pacing: %u of %u frames late, %.0f%% of requested presentation rate (%u fps), %u recent ticks used",
+                     win_late, win_frames, 100.0 * win_wanted / win_vb, n == 1 ? 60u : 60u / n, win_recent);
                 last_told = t;
             }
-            win_frames = win_late = win_vb = win_wanted = 0;
+            win_frames = win_late = win_vb = win_wanted = win_recent = 0;
         }
     }
     last_vb = now_vb;
@@ -1867,6 +1866,7 @@ uint32_t __stdcall D3DDevice_Swap(uint32_t Flags)
     gamedo_frame(frames);  // --game-do, --game-watch (tests)
     sm2_effects_frame();   // motion_blur setting -> the game's own blur flag
     rtsync::periodic(frames);
+    texture_maintenance(frames);
     memdump_frame(frames);
     if (g_cfg.debug_frame && frames == (g_cfg.debug_frame_end ? g_cfg.debug_frame_end : g_cfg.debug_frame)) {
         dump_render_targets(frames);

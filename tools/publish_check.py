@@ -66,6 +66,8 @@ def main():
             head = f.read(1 << 16)
         if head[:4] == b'XBEH':
             problems.append(f'{rel}: an Xbox executable'); continue
+        if head[:4] == b'ZSB1':
+            problems.append(f'{rel}: local subtitle table, publish only the build tools and translation data'); continue
         if ext not in TEXT_EXT or b'\0' in head[:4096]:
             continue
         text = open(path, 'rb').read().decode('utf-8', 'replace')

@@ -83,7 +83,7 @@
 | 按键提示 | 只有 Xbox 手柄图示 | 按你实际的键位和设备显示键盘、鼠标、Xbox 或 PlayStation 图示 |
 | 菜单 | 原版菜单 | 重新绘制标题、暂停、选项、进度、存读档、商店、结算、教学卡、读取画面；流程仍由原版处理 |
 | 起名 | 用手柄逐个选字母 | 重新绘制的起名页：键盘直接打字，鼠标或手柄点选 |
-| 字幕 | 没有 | 过场与剧情对话的中文字幕约 2300 句，样式可调 |
+| 字幕 | 没有 | 约 2300 句中文字幕，支持导入本机英文字幕，两种语言共用显示设置 |
 | 中文 | 没有 | 简体中文界面 1103 条，可与 English 切换 |
 | 读取 | — | 快速读取：开机到可操作约 10 秒 → 约 5 秒（后台测试） |
 | 存档 | Xbox 硬盘 | 程序旁的 `savedata\`；启动器可以备份与还原 |
@@ -141,7 +141,8 @@
 
 ### 字幕与中文
 
-- **字幕（新增）**：原版没有字幕。现在过场、电影和剧情对话都有中文字幕，约 2300 句。英文台词先用 Whisper 听写，再由月海汉化组人工校对和翻译。
+- 过场、电影和剧情对话有约 2300 句中文字幕。月海汉化组参考 Whisper 听写稿进行翻译和中文校对。
+- 选择 English 时自动读取游戏程序旁的 `lang\en\SUBS_EN.bin`。英文听写稿和字幕表不随源码提供，可[用自己的英文稿生成字幕表](l10n/README.md#english-captions)。没有字幕表也能正常玩英文版。
 - 字幕用 DirectWrite 按实际分辨率绘制，可以选底框（无描边／半透明／深色）、大小（小／标准／大）和位置（偏低／标准／偏高）。打开游戏页面时自动隐藏，教学卡出现时自动往上让开。
 - **简体中文界面**：1103 条，字形用 Noto Sans SC，开场致谢卡的组名用 MoonStarsKai。
 - **中文存档修正**：用中文名字的存档，读档时会被当成别的存档而跳回起名页。原因是移植的内核函数对存档名的编码与 Xbox 不同，写入和读回时不一致；现在改成和 Xbox 内核一样，旧存档不用转换。
@@ -337,7 +338,7 @@ The port runs the original game code: levels, story, missions, combat numbers an
 | Button prompts | Xbox controller pictures only | Keyboard, mouse, Xbox or PlayStation pictures that match your actual bindings and device |
 | Menus | Original menus | Redrawn title, pause, options, progress, save/load, shop, results, tutorial cards and loading screen; the original game still runs the flow |
 | Naming a save | Picking letters one by one with the pad | A redrawn name page: type on the keyboard, or pick with the mouse or pad |
-| Subtitles | None | About 2,300 Chinese subtitle lines for cutscenes and story dialogue, with adjustable style |
+| Subtitles | None | About 2,300 Chinese lines and support for a local English caption file, with shared display settings |
 | Chinese | None | 1,103 Simplified Chinese interface strings; switchable with English |
 | Loading | — | Fast loading: about 10 s → about 5 s from start-up to the first playable frame (background tests) |
 | Saves | Xbox hard disk | `savedata\` next to the program; the launcher can back them up and restore them |
@@ -395,7 +396,8 @@ The port replaces how the menus look and how you operate them. Choices, buttons 
 
 **Subtitles and Chinese**
 
-- **Subtitles (new).** The original game has no subtitles. Cutscenes, movies and story dialogue now have Chinese subtitles, about 2,300 lines. The English lines were first transcribed with Whisper, then checked and translated by hand by the 月海汉化组 (Yuehai translation group).
+- Cutscenes, movies and story dialogue have about 2,300 Chinese subtitle lines. The Yuehai translation group (月海汉化组) used Whisper transcripts to translate and proofread the Chinese text.
+- In English, the game automatically loads `lang\en\SUBS_EN.bin` next to `sm2.exe`. The source tree omits the English transcript and caption file. You can [build the file from your own transcript](l10n/README.md#english-captions). Without it the game runs in English without captions.
 - Subtitles are drawn with DirectWrite at the actual resolution. You can choose the box (outline, translucent or dark), the size (small, standard or large) and the position (low, standard or high). They hide while a game page is open and move up out of the way of tutorial cards.
 - **Simplified Chinese interface.** 1,103 strings, with Noto Sans SC glyphs; the group name on the opening credits card uses MoonStarsKai.
 - **Chinese save names.** A save with a Chinese name used to be mistaken for another save when loading, sending you back to the naming page. The port's kernel function encoded save names differently from the Xbox, so writing and reading did not match. It now matches the Xbox kernel, and old saves need no conversion.

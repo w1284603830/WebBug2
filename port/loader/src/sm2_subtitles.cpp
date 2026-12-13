@@ -18,6 +18,7 @@
 #include "image.h"
 #include "sm2_gametext.h"
 #include "sm2_menu.h"
+#include "sm2_pages.h"
 #include "sm2_uimouse_native.h"
 #include "xbe.h"
 
@@ -92,8 +93,9 @@ float tutorial_top()
     }
 }
 
-int __cdecl line(void *font, const uint8_t *text, float x, float y, float z, uint32_t color, float sx, float sy)
+bool hidden()
 {
+    if (sm2pages::playing_film()) return false;
     const sm2ui::native::Page page = sm2ui::native::current();
     const int hide = sm2menu::blocking() ? -99 : (page.object && !page.skip() ? page.id : -100);
     if (hide != g_hidden_page) {
@@ -106,7 +108,12 @@ int __cdecl line(void *font, const uint8_t *text, float x, float y, float z, uin
         }
         g_hidden_page = hide;
     }
-    if (hide != -100) return 0;
+    return hide != -100;
+}
+
+int __cdecl line(void *font, const uint8_t *text, float x, float y, float z, uint32_t color, float sx, float sy)
+{
+    if (hidden()) return 0;
     const float tut_top = tutorial_top();
     if (g_cfg.sub_modern) {
         const uint32_t f = g_frame_count.load();
@@ -164,6 +171,11 @@ bool install()
 bool current_frame(Frame &out)
 {
     if (!g_cfg.sub_modern) return false;
+    if (english::current_frame(out)) {
+        if (hidden()) return false;
+        if (!sm2pages::playing_film()) out.native_tut_top = tutorial_top();
+        return true;
+    }
     if (g_cap_frame != g_frame_count.load() || g_cap_lines.empty()) return false;
     out.lines = g_cap_lines;
     out.tutorial_voice=g_cap_tutorial_voice;

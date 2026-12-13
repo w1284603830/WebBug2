@@ -232,6 +232,7 @@ struct SubtitleState {
     bool full_frame = false;         // preview: draw over canvas backdrop; in-game: compact texture
 };
 float subtitle_bottom_u(int pos);
+void wrap_english_caption(Canvas &c, SubtitleState &s, float max_w);
 void measure_subtitles(Canvas &c, const SubtitleState &s, float max_w, int &out_w, int &out_h);
 void draw_subtitles(Canvas &c, const SubtitleState &s);
 

@@ -9,11 +9,12 @@ Binary layout (little endian, read by patch/zh_subs.c):
   pool    : NUL-terminated strings; names in ASCII, texts in the game encoding with 0x0A between lines
 Lines are wrapped here (no runtime wrapping): CJK = 1 unit, Latin uses I_NEUE advance widths.
 """
-import csv, os, re, struct, sys
+import csv, os, re, sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 import zh_encode as z  # noqa: E402
 import paths  # noqa: E402
+import subs_table  # noqa: E402
 
 BUILD = paths.BUILD
 MAX_UNITS = 24.0          # one line at subtitle scale (keep in sync with zh_sub_scale in zh_subs.c); 24 keeps a
@@ -38,13 +39,6 @@ WID = latin_widths()
 
 def units(s):
     return sum(1.0 if z.is_cjk_char(c) else WID.get(c.upper(), 0.5) for c in s)
-
-
-def fnv(name):
-    h = 0x811C9DC5
-    for b in name.upper().encode('latin-1'):
-        h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
-    return h
 
 
 def breakpoints(s):
@@ -124,37 +118,15 @@ def main():
             continue
         dur = max(float(r['seconds'] or 0), MIN_VOICE)
         entries[r['id'].upper()] = (1, split_long(t, 0.0, dur))
-    # binary
-    pool = bytearray()
-    def add_str(b):
-        off = len(pool); pool.extend(b + b'\0'); return off
-    ent_list, cues = [], []
-    for name, (kind, cl) in entries.items():
-        cl.sort(key=lambda c: c[0])
-        first = len(cues)
-        for (s0, s1, lines) in cl:
-            b = b'\n'.join(enc.encode(l, breaks=False) for l in lines)
-            assert z.check_bytes(b.replace(b'\n', b' ')) is None, name
-            cues.append((s0, s1, add_str(b)))
-        ent_list.append((fnv(name), add_str(name.encode('latin-1')), first, len(cl), kind))
-    ent_list.sort()
-    hashes = [e[0] for e in ent_list]
-    assert len(set(hashes)) == len(hashes), 'hash collision'
-    hdr_size = 20
-    ent_off = hdr_size
-    cue_off = ent_off + 16 * len(ent_list)
-    pool_off = cue_off + 12 * len(cues)
-    out = bytearray(struct.pack('<4sIIII', b'ZSB1', len(ent_list), ent_off, cue_off, pool_off))
-    for h, no, first, n, kind in ent_list:
-        out += struct.pack('<IIHHB3x', h, no, first, n, kind)
-    for s0, s1, to in cues:
-        out += struct.pack('<ffI', s0, s1, to)
-    out += pool
+    def encode(lines):
+        b = b'\n'.join(enc.encode(line, breaks=False) for line in lines)
+        assert z.check_bytes(b.replace(b'\n', b' ')) is None
+        return b
+    out, count = subs_table.pack(entries, encode)
     os.makedirs(BUILD, exist_ok=True)
     open(os.path.join(BUILD, 'SUBS_ZH.bin'), 'wb').write(out)
-    nl = sum(1 for c in cues for _ in [0])
-    print(f'SUBS_ZH.bin: {len(ent_list)} sounds ({sum(1 for e in ent_list if e[4] == 0)} cutscenes), '
-          f'{len(cues)} cues, {len(out)} bytes')
+    print(f'SUBS_ZH.bin: {len(entries)} sounds ({sum(1 for kind, _ in entries.values() if kind == 0)} cutscenes), '
+          f'{count} cues, {len(out)} bytes')
 
 
 if __name__ == '__main__':

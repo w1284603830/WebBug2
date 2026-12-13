@@ -122,6 +122,7 @@ struct Voice : Object {
 
 struct Buffer : Voice {
     uint8_t *data = nullptr;
+    uint8_t *owned = nullptr; // only the initial DS allocation, never the game's SetBufferData pointer
     uint32_t bytes = 0;
     uint32_t cur = 0; // next source frame to fetch
     uint32_t loop_start = 0, loop_len = 0, play_start = 0, play_len = 0; // bytes
@@ -139,8 +140,11 @@ struct Stream : Voice {
 };
 
 struct Completion {
-    MediaPacket p;
-    Stream *s;
+    // The worker delivers outside g_mutex. Final Release may already have
+    // destroyed the stream (or a previous callback may have released it).
+    decltype(StreamDesc::lpfnCallback) callback;
+    void *context;
+    void *packet;
     uint32_t status;
 };
 
@@ -259,7 +263,7 @@ void finish_packet(const MediaPacket &p, Stream *s, uint32_t status, std::vector
 {
     if (p.pdwCompletedSize) *p.pdwCompletedSize = status == 0 ? p.dwMaxSize : 0;
     if (p.pdwStatus) *p.pdwStatus = status;
-    out.push_back({p, s, status});
+    out.push_back({s->desc.lpfnCallback, s->desc.lpvContext, p.hCompletionEventOrContext, status});
 }
 
 bool stream_fetch(Stream &s, float *f, std::vector<Completion> &done)
@@ -283,12 +287,12 @@ bool stream_fetch(Stream &s, float *f, std::vector<Completion> &done)
 void deliver(std::vector<Completion> &done)
 {
     for (const Completion &c : done) {
-        if (c.s->desc.lpfnCallback) {
+        if (c.callback) {
             uint8_t old = xthread_raise_irql(2); // the Xbox calls these from its DPC
-            c.s->desc.lpfnCallback(c.s->desc.lpvContext, c.p.hCompletionEventOrContext, c.status);
+            c.callback(c.context, c.packet, c.status);
             xthread_lower_irql(old);
-        } else if (c.p.hCompletionEventOrContext) {
-            SetEvent((HANDLE)c.p.hCompletionEventOrContext);
+        } else if (c.packet) {
+            SetEvent((HANDLE)c.packet);
         }
     }
     done.clear();
@@ -618,7 +622,18 @@ void init_voice(Voice &v, uint32_t kind, const WaveFormatEx *fmt, uint32_t flags
 
 // ---- stream vtable (XMediaObject: AddRef, Release, GetInfo, GetStatus, Process, Discontinuity, Flush) ----
 
-uint32_t __stdcall Stream_AddRef(Stream *s) { return ++s->refs; }
+// Check membership before dereferencing an Xbox handle. The caller holds
+// g_mutex throughout the lookup and use, including the last Release.
+Stream *as_stream(void *p)
+{
+    return std::find(g_streams.begin(), g_streams.end(), p) != g_streams.end() ? static_cast<Stream *>(p) : nullptr;
+}
+
+uint32_t __stdcall Stream_AddRef(Stream *s)
+{
+    std::lock_guard<std::recursive_mutex> g(g_mutex);
+    return as_stream(s) ? ++s->refs : 0;
+}
 
 uint32_t __stdcall Stream_Release(Stream *s)
 {
@@ -626,7 +641,8 @@ uint32_t __stdcall Stream_Release(Stream *s)
     uint32_t refs;
     {
         std::lock_guard<std::recursive_mutex> g(g_mutex);
-        refs = s->refs ? --s->refs : 0;
+        if (!as_stream(s)) return 0;
+        refs = --s->refs;
         if (refs == 0) {
             for (auto &p : s->queue) finish_packet(p, s, PACKET_FLUSHED, done);
             s->queue.clear();
@@ -635,11 +651,14 @@ uint32_t __stdcall Stream_Release(Stream *s)
         }
     }
     deliver(done);
+    if (!refs) delete s;
     return refs;
 }
 
 HRESULT __stdcall Stream_GetInfo(Stream *s, uint32_t *info)
 {
+    std::lock_guard<std::recursive_mutex> g(g_mutex);
+    if (!as_stream(s)) return E_INVALIDARG;
     info[0] = 0x1 | 0x20; // XMO_STREAMF_FIXED_SAMPLE_SIZE | XMO_STREAMF_INPUT_ASYNC
     info[1] = s->fmt.nBlockAlign ? s->fmt.nBlockAlign : 4;
     info[2] = 0;
@@ -650,6 +669,7 @@ HRESULT __stdcall Stream_GetInfo(Stream *s, uint32_t *info)
 HRESULT __stdcall Stream_GetStatus(Stream *s, uint32_t *pdwStatus)
 {
     std::lock_guard<std::recursive_mutex> g(g_mutex);
+    if (!as_stream(s)) return E_INVALIDARG;
     uint32_t st = 0;
     if (s->queue.size() < (s->desc.dwMaxAttachedPackets ? s->desc.dwMaxAttachedPackets : 1)) st |= DSSTREAMSTATUS_READY;
     if (s->paused) st |= DSSTREAMSTATUS_PAUSED;
@@ -663,6 +683,7 @@ HRESULT __stdcall Stream_Process(Stream *s, MediaPacket *pIn, MediaPacket *pOut)
 {
     if (!pIn) return E_POINTER;
     std::lock_guard<std::recursive_mutex> g(g_mutex);
+    if (!as_stream(s)) return E_INVALIDARG;
     if (pIn->pdwStatus) *pIn->pdwStatus = PACKET_PENDING;
     if (pIn->pdwCompletedSize) *pIn->pdwCompletedSize = 0;
     s->queue.push_back(*pIn);
@@ -680,6 +701,7 @@ HRESULT __stdcall Stream_Flush(Stream *s)
     std::vector<Completion> done;
     {
         std::lock_guard<std::recursive_mutex> g(g_mutex);
+        if (!as_stream(s)) return S_OK;
         for (auto &p : s->queue) finish_packet(p, s, PACKET_FLUSHED, done);
         s->queue.clear();
         s->consumed = 0;
@@ -702,20 +724,13 @@ const void *const kPlainVtbl[] = {(void *)&vtbl_unexpected, (void *)&vtbl_unexpe
 
 Buffer *as_buffer(void *p)
 {
-    auto *b = (Buffer *)p;
-    return (b && b->magic == OBJ_MAGIC && b->kind == 2) ? b : nullptr;
-}
-
-Stream *as_stream(void *p)
-{
-    auto *s = (Stream *)p;
-    return (s && s->magic == OBJ_MAGIC && s->kind == 3) ? s : nullptr;
+    return std::find(g_buffers.begin(), g_buffers.end(), p) != g_buffers.end() ? static_cast<Buffer *>(p) : nullptr;
 }
 
 Voice *as_voice(void *p)
 {
-    auto *v = (Voice *)p;
-    return (v && v->magic == OBJ_MAGIC && (v->kind == 2 || v->kind == 3)) ? v : nullptr;
+    if (auto *b = as_buffer(p)) return b;
+    return as_stream(p);
 }
 
 } // namespace
@@ -761,7 +776,12 @@ HRESULT __stdcall IDirectSound_CreateSoundBuffer(Object *pThis, BufferDesc *pdsb
     b->bytes = pdsbd->dwBufferBytes;
     if (b->bytes) { // the library allocates the buffer memory unless the game supplies it later
         b->data = (uint8_t *)xk::MmAllocateContiguousMemoryEx(b->bytes, 0, 0xFFFFFFFF, 0, PAGE_READWRITE);
-        memset(b->data, 0, b->bytes);
+        if (!b->data) {
+            delete b;
+            *ppBuffer = nullptr;
+            return E_OUTOFMEMORY;
+        }
+        b->owned = b->data; // MmAllocateContiguousMemoryEx already zeroed it
     }
     {
         std::lock_guard<std::recursive_mutex> g(g_mutex);
@@ -926,12 +946,13 @@ HRESULT __stdcall IDirectSound_GetOutputLevels(Object *pThis, uint32_t *pLevels,
 uint32_t __stdcall IDirectSoundBuffer_Release(void *p)
 {
     STRACE("%p", p);
+    std::lock_guard<std::recursive_mutex> g(g_mutex);
     Buffer *b = as_buffer(p);
     if (!b) return 0;
-    std::lock_guard<std::recursive_mutex> g(g_mutex);
     if (b->refs && --b->refs == 0) {
         g_buffers.erase(std::remove(g_buffers.begin(), g_buffers.end(), b), g_buffers.end());
-        b->magic = 0;
+        if (b->owned) xk::MmFreeContiguousMemory(b->owned);
+        delete b;
         return 0;
     }
     return b->refs;
@@ -941,6 +962,7 @@ uint32_t __stdcall IDirectSoundBuffer_Release(void *p)
 HRESULT __stdcall Voice_SetVolume(void *p, int32_t volume)
 {
     STRACE("%p, %d", p, volume);
+    std::lock_guard<std::recursive_mutex> g(g_mutex);
     if (Voice *v = as_voice(p)) v->volume = volume;
     return S_OK;
 }
@@ -948,6 +970,7 @@ HRESULT __stdcall Voice_SetVolume(void *p, int32_t volume)
 HRESULT __stdcall Voice_SetHeadroom(void *p, uint32_t headroom)
 {
     STRACE("%p, %u", p, headroom);
+    std::lock_guard<std::recursive_mutex> g(g_mutex);
     if (Voice *v = as_voice(p)) v->headroom = headroom;
     return S_OK;
 }
@@ -987,6 +1010,7 @@ HRESULT __stdcall IDirectSoundBuffer_Set3(void *p, uint32_t a, uint32_t b, uint3
 HRESULT __stdcall IDirectSoundBuffer_SetFrequency(void *p, uint32_t freq)
 {
     STRACE("%p, %u", p, freq);
+    std::lock_guard<std::recursive_mutex> g(g_mutex);
     if (Voice *v = as_voice(p)) v->frequency = freq;
     return S_OK;
 }
@@ -1006,8 +1030,8 @@ HRESULT __stdcall IDirectSoundBuffer_SetFormat(void *p, const WaveFormatEx *fmt)
 HRESULT __stdcall IDirectSoundBuffer_SetBufferData(void *p, void *pv, uint32_t bytes)
 {
     STRACE("%p, %p, %u", p, pv, bytes);
+    std::lock_guard<std::recursive_mutex> g(g_mutex);
     if (Buffer *b = as_buffer(p)) {
-        std::lock_guard<std::recursive_mutex> g(g_mutex);
         b->data = (uint8_t *)pv;
         b->bytes = bytes;
         b->cur = 0;
@@ -1043,8 +1067,8 @@ HRESULT __stdcall IDirectSoundBuffer_SetPlayRegion(void *p, uint32_t start, uint
 HRESULT __stdcall IDirectSoundBuffer_Play(void *p, uint32_t r1, uint32_t r2, uint32_t flags)
 {
     STRACE("%p, 0x%x", p, flags);
+    std::lock_guard<std::recursive_mutex> g(g_mutex);
     if (Buffer *b = as_buffer(p)) {
-        std::lock_guard<std::recursive_mutex> g(g_mutex);
         if ((flags & DSBPLAY_FROMSTART) || (!b->playing && b->cur >= region_frames(*b))) {
             b->cur = 0;
             b->primed = false;
@@ -1072,6 +1096,7 @@ HRESULT __stdcall IDirectSoundBuffer_GetStatus(void *p, uint32_t *pdw)
 {
     STRACE("%p", p);
     uint32_t st = 0;
+    std::lock_guard<std::recursive_mutex> g(g_mutex);
     if (Buffer *b = as_buffer(p)) {
         if (b->playing || b->paused_play) st |= DSBSTATUS_PLAYING;
         if (b->paused_play) st |= 0x2; // DSBSTATUS_PAUSED
@@ -1085,8 +1110,8 @@ HRESULT __stdcall IDirectSoundBuffer_GetCurrentPosition(void *p, uint32_t *pPlay
 {
     STRACE("%p", p);
     uint32_t pos = 0;
+    std::lock_guard<std::recursive_mutex> g(g_mutex);
     if (Buffer *b = as_buffer(p)) {
-        std::lock_guard<std::recursive_mutex> g(g_mutex);
         pos = frames_to_bytes(b->fmt, b->cur);
     }
     if (pPlay) *pPlay = pos;
@@ -1142,8 +1167,7 @@ HRESULT __stdcall X5849_SynchPlayback(void *p)
 HRESULT __stdcall IDirectSoundStream_FlushEx(void *p, uint32_t tsLo, uint32_t tsHi, uint32_t flags)
 {
     STRACE("%p, 0x%x", p, flags);
-    if (Stream *s = as_stream(p)) return Stream_Flush(s);
-    return S_OK;
+    return Stream_Flush(static_cast<Stream *>(p));
 }
 
 // ---- table ----

@@ -41,6 +41,8 @@ tools/publish_check.py  公开前检查（CI、pre-commit）
 
 **中文版**：`lang\zh-Hans\default.xbe` 是汉化补丁版 XBE（多一个 `.zhpatch` 区段：双字节中文编码、第二遍绘制的中文字库、字幕挂钩）。`manifest.json` 记录它的哈希和底版哈希，载入器核对后才使用。
 
+英文原版由 `sm2_english_subs.cpp` 检查可选的本地字幕表和两个语音入口，再接入 `l10n/patch/subs_clock.h`。简中补丁和英文版共用语音计时、暂停状态和过场优先级，使用同一个 DirectWrite 字幕层。详见[本地生成步骤](../l10n/README.md#english-captions)。
+
 ## 构建
 
 ```

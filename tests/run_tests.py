@@ -16,12 +16,14 @@
   recomp      recomplauncher.json against the code (its sm2.ini keys, flags and programs, the release script), and the
               launcher's side: --prepare refuses copies that are not the World disc (wrong-input lines on stdout, in
               UTF-8), cleans up a stopped run and leaves sm2.ini alone; RECOMPLAUNCHER=1 turns the update check off
+  subtitles   synthetic English cues, voice timing, table layout and invalid inputs
   publish     tools/publish_check.py
 
 --bin is the folder with SM2Launcher.exe (default build/ci/port/loader/RelWithDebInfo); without the launcher only the
 Python halves run. Scratch files go to a temporary folder, removed afterwards unless --keep.
 """
 import argparse, hashlib, json, os, random, re, shutil, struct, subprocess, sys, tempfile, time
+from pathlib import Path
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(REPO, 'l10n', 'tools')
@@ -387,6 +389,44 @@ def test_pads(tmp, exe):
     check('launcher runs without SDL3.dll', r.returncode == 0 and os.path.isfile(png), f'exit {r.returncode}')
 
 
+def test_subtitles(tmp):
+    import subs_en
+    from unittest.mock import patch
+    print('subtitles')
+    loc = Path(tmp) / 'timings'
+    src = Path(tmp) / 'transcript'
+    write(loc / 'subs' / 'cutscenes.csv', b'scene,type,seg,start,end,chinese\nROOM,scene,1,00:02,00:04,x\n'
+                                         b'ROOM,scene,2,00:04,00:05,\n')
+    write(loc / 'subs' / 'dialogue.csv', b'id,type,seconds,chinese\nTEST,story,0.4,x\n')
+    write(src / 'cutscenes.csv', b'scene,seg,english_fixed,english_asr\nroom,1,Corrected.,Draft.\n')
+    with patch.object(subs_en.paths, 'LOC', loc):
+        write(src / 'dialogue.csv', b'id,english\nTEST,Short.\n')
+        data, stats = subs_en.build(src)
+        check('timing keys and corrections', stats['sounds'] == stats['cues'] == 2 and
+              b'Corrected.\0' in data and b'Draft.' not in data and b'Short.\0' in data)
+        header = struct.unpack_from('<4sIIII', data)
+        check('ZSB1 layout and minimum duration', header == (b'ZSB1', 2, 20, 52, 76) and
+              struct.unpack_from('<ff', data, 52) == (2, 4) and struct.unpack_from('<ff', data, 64) == (0, 1.5))
+        for why, rows in [('empty', b'TEST,\n'), ('duplicate', b'TEST,one\ntest,two\n')]:
+            write(src / 'dialogue.csv', b'id,english\n' + rows)
+            try:
+                subs_en.build(src)
+            except ValueError:
+                check('reject ' + why, True)
+            else:
+                check('reject ' + why, False)
+    text = ('Keep the jump button together. ' * 12).strip()
+    cues = subs_en.divide(text, 0, 20)
+    check('long tutorial keeps controls, timing and words', len(cues) > 1 and
+          ' '.join(c[2][0] for c in cues) == text and sum(c[2][0].count('jump button') for c in cues) == 12 and
+          cues[0][0] == 0 and cues[-1][1] == 20 and all(a[1] == b[0] for a, b in zip(cues, cues[1:])))
+    transcript = src / 'segments.json'
+    write(transcript, b'{"segments":[{"text":"First","end":2},{"text":"second","end":6}]}')
+    check('ASR boundaries only on a match', subs_en.voice('First second', 6, transcript) ==
+          [(0, 2, ['First']), (2, 6, ['second'])] and
+          subs_en.voice('First third', 6, transcript) == [(0, 6, ['First third'])])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--bin', default=os.path.join(REPO, 'build', 'ci', 'port', 'loader', 'RelWithDebInfo'))
@@ -397,7 +437,7 @@ def main():
     if not os.path.isfile(exe):
         print(f'no launcher in {a.bin}: only the Python halves run')
         exe = None
-    want = set(a.only) if a.only else {'langpatch', 'xiso', 'shots', 'files', 'pads', 'recomp', 'publish'}
+    want = set(a.only) if a.only else {'langpatch', 'xiso', 'shots', 'files', 'pads', 'recomp', 'subtitles', 'publish'}
     tmp = tempfile.mkdtemp(prefix='webbug2-tests-')
     rng = random.Random(20261207)
     try:
@@ -413,6 +453,8 @@ def main():
             test_pads(tmp, exe)
         if 'recomp' in want:
             test_recomp(tmp, exe, rng)
+        if 'subtitles' in want:
+            test_subtitles(tmp)
         if 'publish' in want:
             print('publish')
             r = subprocess.run([sys.executable, '-I', os.path.join(REPO, 'tools', 'publish_check.py')],

@@ -540,7 +540,7 @@ std::vector<Tab> build_tabs(Menu &m)
         t.opts.push_back(section(T(L"\x5B57\x5E55", L"Subtitles"))); // 字幕
         t.opts.push_back(choice(
             T(L"\x5B57\x5E55\x5E95\x6846", L"Subtitle backdrop"), // 字幕底框
-            T(L"\x7B80\x4F53\x4E2D\x6587\x5B57\x5E55\x7684\x80CC\x666F\x6837\x5F0F\x3002", L"Backdrop style behind Chinese subtitles."),
+            T(L"字幕的背景样式。", L"Subtitle backdrop style."),
             {T(L"\x65E0", L"Off"), T(L"\x534A\x900F\x660E", L"Translucent"), T(L"\x6DF1\x8272", L"Dark")},
             {T(L"\x900F\x660E\x65E0\x5E95\x6846\xFF0C\x4EC5\x4FDD\x7559\x6DF1\x8272\x63CF\x8FB9\x4E0E\x9634\x5F71\x3002", L"No box; dark outline and drop shadow only."),
              T(L"\x67D4\x548C\x7684\x534A\x900F\x660E\x6DF1\x84DD\x5E95\x6761\xFF08\x5EFA\x8BAE\xFF09\x3002", L"Soft translucent navy backdrop (recommended)."),
@@ -548,7 +548,7 @@ std::vector<Tab> build_tabs(Menu &m)
             d.sub_bg, [] { return g_cfg.sub_bg; }, [](int i) { g_cfg.sub_bg = std::clamp(i, 0, 2); }));
         t.opts.push_back(choice(
             T(L"\x5B57\x5E55\x5927\x5C0F", L"Subtitle size"), // 字幕大小
-            T(L"\x8C03\x6574\x7B80\x4F53\x4E2D\x6587\x5B57\x5E55\x7684\x5B57\x53F7\x3002", L"Font size of Chinese subtitles."),
+            T(L"调整字幕的字号。", L"Subtitle font size."),
             {T(L"\x5C0F", L"Small"), T(L"\x6807\x51C6", L"Standard"), T(L"\x5927", L"Large")}, {},
             d.sub_size, [] { return g_cfg.sub_size; }, [](int i) { g_cfg.sub_size = std::clamp(i, 0, 2); }));
         t.opts.push_back(choice(
@@ -3362,6 +3362,7 @@ struct SubOverlay {
     sm2prompt::Mode cue_mode=sm2prompt::Mode::Original;
     bool tutorial_voice=false;
     int bg = -1, size = -1;
+    float caption_width = 0;
     float u = 0;
     bool active = false;
     float dx = 0, dy = 0, dw = 0, dh = 0;
@@ -3379,7 +3380,7 @@ void sub_overlay_draw()
 
 void sub_overlay_frame(float extra_lift_px, bool tut_handled)
 {
-    if (!g_cfg.sub_modern || g_title_on || g_open || exit_requested()) {
+    if (!g_cfg.sub_modern || ((g_title_on || g_open) && !sm2pages::playing_film()) || exit_requested()) {
         if (g_sub_ov) g_sub_ov->active = false;
         return;
     }
@@ -3395,12 +3396,16 @@ void sub_overlay_frame(float extra_lift_px, bool tut_handled)
     if (!g_sub_ov) g_sub_ov = new SubOverlay;
     SubOverlay &ov = *g_sub_ov;
     const float u = ph / 1080.0f;
+    // SKIP sits inside the centred 4:3 HUD even on widescreen. Leave room
+    // for the wide keyboard keycap as well as the controller button.
+    float max_w = pw * 0.90f;
+    if (sf.english && sm2ui::native::current().skip()) max_w = std::min(max_w, 700.0f * u);
     IDirect3DDevice9 *d = host3d::dev();
     const auto cue_mode=sm2prompt::display_mode();
     const auto cue_bindings=binding_revision();
     const bool changed = !ov.tex || ov.dev != d || ov.lines != sf.lines || ov.bg != g_cfg.sub_bg ||
                          ov.tutorial_voice!=sf.tutorial_voice || (sf.tutorial_voice && (ov.cue_mode!=cue_mode || ov.cue_bindings!=cue_bindings)) ||
-                         ov.size != g_cfg.sub_size || std::fabs(ov.u - u) > 0.002f;
+                         ov.caption_width != max_w || ov.size != g_cfg.sub_size || std::fabs(ov.u - u) > 0.002f;
     if (changed) {
         HostFpu fpu;
         fpu.enter();
@@ -3411,21 +3416,24 @@ void sub_overlay_frame(float extra_lift_px, bool tut_handled)
         SubtitleState st;
         st.lines = sf.lines;
         if (sf.tutorial_voice && cue_mode!=sm2prompt::Mode::Original) {
-            st.lines=sm2control::spoken_lines(sf.lines,[&](int action,const char *tag) -> std::wstring {
+            auto label = [&](int action,const char *tag) -> std::wstring {
                 if (tag) {
                     char glyph=0;
                     if (!sm2control::resolve_tag(tag,std::strlen(tag),glyph)) return {};
                     action=sm2control::glyph_action(glyph,cue_mode!=sm2prompt::Mode::Original);
                 }
                 return action_label(action,cue_mode);
-            });
+            };
+            if (sf.english) st.lines.front() = sm2control::spoken_english(sf.lines.front(), label);
+            else st.lines = sm2control::spoken_lines(sf.lines, label);
         }
         st.bg = g_cfg.sub_bg;
         st.size = g_cfg.sub_size;
         st.pos = g_cfg.sub_pos;
         st.full_frame = false;
+        if (sf.english) wrap_english_caption(ov.canvas, st, max_w);
         int cw = 0, ch = 0;
-        measure_subtitles(ov.canvas, st, pw * 0.90f, cw, ch);
+        measure_subtitles(ov.canvas, st, max_w, cw, ch);
         if (cw <= 0 || ch <= 0 || !ov.canvas.init(cw, ch)) return;
         ov.canvas.set_unit(u);
         draw_subtitles(ov.canvas, st);
@@ -3446,8 +3454,12 @@ void sub_overlay_frame(float extra_lift_px, bool tut_handled)
         ov.lines = sf.lines;
         ov.tutorial_voice=sf.tutorial_voice; ov.cue_mode=cue_mode; ov.cue_bindings=cue_bindings;
         ov.bg = g_cfg.sub_bg;
+        ov.caption_width = max_w;
         ov.size = g_cfg.sub_size;
         ov.u = u;
+        if (g_cfg.background && sf.english)
+            logf("[subs-en] draw frame=%u lines=%zu box=%dx%d picture=%dx%d tutorial=%d",
+                 g_frame_count.load(), st.lines.size(), cw, ch, int(pw), int(ph), int(sf.tutorial_voice));
     }
     float bottom_y = (float)pic.bottom - subtitle_bottom_u(g_cfg.sub_pos) * u;
     if (extra_lift_px > 0.0f) bottom_y = std::min(bottom_y, (float)pic.bottom - extra_lift_px - 16.0f * u);
@@ -3465,7 +3477,11 @@ void sub_overlay_frame(float extra_lift_px, bool tut_handled)
 
 void on_swap()
 {
-    if (sm2pages::playing_film()) return;
+    sm2subs::english::tick();
+    if (sm2pages::playing_film()) {
+        sub_overlay_frame(0, true);
+        return;
+    }
     if (!g_first_swap) g_first_swap = GetTickCount64();
     sm2progress::tick(); // a hand-over to the game's save page under way
     if (g_cfg.port_menu && !exit_requested()) front_cover_frame();
@@ -3511,7 +3527,10 @@ void on_swap()
 
 void draw_between()
 {
-    if (sm2pages::playing_film()) return;
+    if (sm2pages::playing_film()) {
+        sub_overlay_draw();
+        return;
+    }
     if (g_title_on && g_title && g_title->on) {
         HostFpu fpu;
         fpu.enter();

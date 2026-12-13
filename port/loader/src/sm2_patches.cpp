@@ -118,7 +118,8 @@ void install_sm2_patches()
     install_fast_loading();
     sm2prompt::install();
     sm2menu::install(); // START in gameplay: the port's pause menu (sm2_menu.cpp)
-    if (g_cfg.game_language.rfind("zh", 0) == 0) sm2subs::install(); // Chinese subtitles under the game's own pages (sm2_subtitles.cpp)
+    if (g_cfg.game_language == "en" && g_cfg.game_override.empty()) sm2subs::english::install();
+    else if (g_cfg.game_language.rfind("zh", 0) == 0) sm2subs::install();
     if (g_cfg.batch3_ui && (g_cfg.background || g_cfg.port_menu)) {
         if (sm2batch3::install()) {
             sm2batch3::set_hide_native_tutorial(true);

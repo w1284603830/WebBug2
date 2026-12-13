@@ -23,6 +23,7 @@
 #include "xthread.h"
 
 #include <bcrypt.h>
+#include <psapi.h>
 #include <shellapi.h>
 
 namespace {
@@ -667,6 +668,31 @@ void pin_to_one_cpu()
          "choose, --multicore to disable", (unsigned long)one, sibling && (proc & ~core) ? " (its hyperthread sibling left idle)" : "");
 }
 
+// Sample on the watchdog thread, never in Swap. The Xbox allocator needs addresses
+// below 2 GiB even when the host process has more virtual address space available.
+void log_resources(uint32_t frame)
+{
+    PROCESS_MEMORY_COUNTERS_EX m{};
+    DWORD handles = 0;
+    HANDLE process = GetCurrentProcess();
+    if (!GetProcessMemoryInfo(process, reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&m), sizeof m) ||
+        !GetProcessHandleCount(process, &handles)) return;
+    constexpr uintptr_t limit = 0x80000000u;
+    uintptr_t free_low = 0, largest = 0;
+    for (uintptr_t p = 0; p < limit;) {
+        MEMORY_BASIC_INFORMATION info{};
+        if (!VirtualQuery(reinterpret_cast<void *>(p), &info, sizeof info) || !info.RegionSize) break;
+        const uintptr_t bytes = std::min<uintptr_t>(info.RegionSize, limit - p);
+        if (info.State == MEM_FREE) {
+            free_low += bytes;
+            largest = std::max(largest, bytes);
+        }
+        p += bytes;
+    }
+    logf("[resources] frame=%u private_kib=%zu working_set_kib=%zu low_free_kib=%zu largest_low_kib=%zu handles=%lu",
+         frame, m.PrivateUsage >> 10, m.WorkingSetSize >> 10, free_low >> 10, largest >> 10, handles);
+}
+
 // The host main thread after starting the game: wait for the exit or --timeout, and watch for hangs (from OTOGI 2's
 // port). A hang is no frame presented for --hang seconds, three times that before the first frame (with the game's
 // NO_LOAD_SCREEN option the first load shows nothing for about 12 s). The game presents during loading screens and
@@ -680,6 +706,7 @@ void wait_and_watch()
     const ULONGLONG deadline = g_cfg.timeout_s ? start + g_cfg.timeout_s * 1000ull : ~0ull;
     uint32_t last_frame = g_frame_count.load();
     ULONGLONG last_change = start, worst = 0;
+    ULONGLONG next_sample = start + 10000;
     uint32_t worst_frame = 0;
     bool hung = false;
     for (;;) {
@@ -692,6 +719,10 @@ void wait_and_watch()
         if (WaitForSingleObject(g_exit_event, (DWORD)std::min<ULONGLONG>(250, deadline - now)) == WAIT_OBJECT_0) break;
         now = GetTickCount64();
         uint32_t f = g_frame_count.load();
+        if (now >= next_sample) {
+            next_sample = now + 60000;
+            log_resources(f);
+        }
         if (sm2menu::modal()) { // the port's pause menu holds the game in D3DDevice_Swap: not a hang
             last_change = now;
             continue;

@@ -3,6 +3,54 @@
 #include <vector>
 
 namespace sm2control {
+// English captions arrive as a single phrase before layout. Only NATUT voice
+// entries go through this function. A normal "jump" or "stick" stays verbatim.
+template<class Label> std::wstring spoken_english(const std::wstring &text, Label label)
+{
+    struct Term { const wchar_t *words; int action; const char *tag; };
+    static constexpr Term terms[] = {
+        {L"left thumb stick",MoveStick,nullptr}, {L"right thumb stick",LookStick,nullptr},
+        {L"left thumbstick",MoveStick,nullptr}, {L"right thumbstick",LookStick,nullptr},
+        {L"left analog stick",MoveStick,nullptr}, {L"right analog stick",LookStick,nullptr},
+        {L"left stick",MoveStick,nullptr}, {L"right stick",LookStick,nullptr},
+        {L"control stick",MoveStick,nullptr}, {L"C stick",LookStick,nullptr},
+        {L"swing trigger",0,"~swing"}, {L"sprint trigger",0,"~modifier"},
+        {L"swing button",0,"~swing"}, {L"sprint button",0,"~modifier"},
+        {L"jump button",0,"~jump"}, {L"grab button",0,"~counter"},
+        {L"attack button",0,"~attack"}, {L"web button",0,"~web"}
+    };
+    std::wstring result;
+    auto letter = [](wchar_t ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'); };
+    for (size_t i = 0; i < text.size();) {
+        const size_t start = i;
+        if (!i || !letter(text[i-1])) {
+            // A coordinated list only says "buttons" once.
+            constexpr wchar_t group[] = L"attack, web, and jump buttons";
+            constexpr size_t count = sizeof group / sizeof *group - 1;
+            if (i + count <= text.size() && !letter(text[i+count]) && !_wcsnicmp(text.c_str()+i,group,count)) {
+                auto attack = label(0,"~attack"), web = label(0,"~web"), jump = label(0,"~jump");
+                if (!attack.empty() && !web.empty() && !jump.empty()) {
+                    result += L"[" + attack + L"], [" + web + L"], and [" + jump + L"]";
+                    i += count;
+                    continue;
+                }
+            }
+            for (const auto &t : terms) {
+                const size_t n = std::wcslen(t.words);
+                if (i+n > text.size() || letter(text[i+n]) || _wcsnicmp(text.c_str()+i,t.words,n)) continue;
+                auto key = label(t.action,t.tag);
+                if (!key.empty()) {
+                    result += L"[" + key + L"]";
+                    i += n;
+                }
+                break;
+            }
+        }
+        if (i == start) result += text[i++];
+    }
+    return result;
+}
+
 // Caption files may wrap inside a control name. Preserve every other native line break and
 // keep a replacement keycap together if the original break fell inside the matched phrase.
 template<class Label> std::vector<std::wstring> spoken_lines(const std::vector<std::wstring> &lines, Label label)

@@ -1774,6 +1774,38 @@ float subtitle_bottom_u(int pos)
     return pos == 0 ? 34.0f : pos == 2 ? 114.0f : 66.0f;
 }
 
+// Wrap after binding substitution, retaining spaces inside [key labels].
+// Only recomputed when the caption, output size or settings change.
+void wrap_english_caption(Canvas &c, SubtitleState &s, float max_w)
+{
+    if (s.lines.size() != 1) return;
+    const float width = std::max(120 * c.u(), max_w - 76 * c.u());
+    const float px = sub_font_px(s.size, c.u());
+    std::wstring text = s.lines.front();
+    s.lines.clear();
+    while (s.lines.size() < 2) {
+        const float total = c.text_width(text, px, 600, Sans);
+        if (total <= width) break;
+        const float goal = total / std::min(3.0f - float(s.lines.size()), std::ceil(total / width));
+        bool key = false;
+        size_t cut = 0;
+        float distance = total;
+        for (size_t i = 0; i < text.size(); ++i) {
+            if (text[i] == '[') key = true;
+            if (text[i] == ']') key = false;
+            if (key || text[i] != ' ') continue;
+            const float w = c.text_width(text.substr(0, i), px, 600, Sans);
+            if (w > width) break;
+            if (std::fabs(w-goal) < distance) { cut = i; distance = std::fabs(w-goal); }
+            if (w >= goal) break;
+        }
+        if (!cut) break;
+        s.lines.push_back(text.substr(0, cut));
+        text.erase(0, cut+1);
+    }
+    s.lines.push_back(std::move(text));
+}
+
 void measure_subtitles(Canvas &c, const SubtitleState &s, float max_w, int &out_w, int &out_h)
 {
     if (s.lines.empty()) { out_w = out_h = 0; return; }

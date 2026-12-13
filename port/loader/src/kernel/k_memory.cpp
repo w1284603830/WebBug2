@@ -354,7 +354,10 @@ NTSTATUS __stdcall NtAllocateVirtualMemory(void **BaseAddress, uint32_t ZeroBits
     }
     KTRACE("*%p, %u, 0x%x, 0x%x, 0x%x) -> 0x%08x, %p+0x%x (", req, ZeroBits, req_size, AllocationType, Protect, s,
            NT_OK(s) ? base : nullptr, (uint32_t)size);
-    if (req || !NT_OK(s))
+    // The game recommits the same scratch pages up to twelve times per frame.
+    // KTRACE still records the first call and every call under --trace. Keep
+    // failures and reservations visible without a synchronous flush per page.
+    if (!NT_OK(s) || (req && type != MEM_COMMIT))
         logf("[k] NtAllocateVirtualMemory(at %p, 0x%x, type 0x%x, protect 0x%x) -> 0x%08x, %p+0x%x", req, req_size, AllocationType,
              Protect, s, NT_OK(s) ? base : nullptr, (uint32_t)size);
     return s;

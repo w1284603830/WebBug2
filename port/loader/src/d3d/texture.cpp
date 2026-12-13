@@ -30,6 +30,7 @@ struct Entry {
     uint32_t seen_epoch = 0;       // write-watch epoch of the last look
     bool dirty = false;
     uint32_t checked_frame = ~0u; // the frame the contents were last checked (hashing on every bind cost ~8 ms a frame)
+    uint32_t last_bind = 0; // distinct from checked_frame: a settled texture can skip checks
     uint32_t stable = 0;          // consecutive checks without a change
 };
 
@@ -383,6 +384,7 @@ IDirect3DBaseTexture9 *host_texture(Resource *r, Palette *pal)
     EnterCriticalSection(&g_cs);
     Entry &e = g_cache[r];
     uint32_t frame = g_frame_count.load(std::memory_order_relaxed);
+    e.last_bind = frame;
     bool watch = kmem_watch_active();
     if (watch && frame / kWatchEvery != g_watch_slot) {
         g_watch_slot = frame / kWatchEvery;
@@ -495,6 +497,37 @@ void texture_forget(const Resource *r)
         g_cache.erase(it);
     }
     LeaveCriticalSection(&g_cs);
+}
+
+// SwitchTexture creates synthetic headers per address/format, with no guest
+// Release when a city block streams out. Retire only the reconstructible host
+// copies after a long absence. Bound headers and all guest memory stay intact.
+void texture_maintenance(uint32_t frame)
+{
+    if (frame % 120) return;
+    static unsigned retired;
+    EnterCriticalSection(&g_cs);
+    unsigned budget = 16;
+    for (auto it = g_cache.begin(); budget && it != g_cache.end();) {
+        const Resource *r = it->first;
+        Entry &e = it->second;
+        if (frame - e.last_bind < 1800 || r == g_st.textures[0] || r == g_st.textures[1] ||
+            r == g_st.textures[2] || r == g_st.textures[3]) {
+            ++it;
+            continue;
+        }
+        if (e.tex) e.tex->Release();
+        if (e.sys) e.sys->Release();
+        it = g_cache.erase(it);
+        ++retired;
+        --budget;
+    }
+    const size_t cached = g_cache.size();
+    LeaveCriticalSection(&g_cs);
+    if (frame % 3600 == 0) {
+        logf("[tex] frame=%u cached=%zu retired=%u since last report", frame, cached, retired);
+        retired = 0;
+    }
 }
 
 } // namespace xd3d

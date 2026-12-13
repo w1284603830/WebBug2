@@ -58,3 +58,24 @@ python -I -X utf8 l10n/tools/langpatch.py make             :: -> l10n/patches/zh
 - 人名、地名用大陆官方译名，与现有译文一致（蜘蛛侠、章鱼博士、惊悚……）。
 
 维护者自己的校对稿带英文原文和听写稿，用 `tools/loc_export.py` 导出成这里的精简格式；导出时只读校对稿，不改动它。
+
+## English captions
+
+英文字幕与简中共用语音编号、时间轴和播放状态。选择 English 后，游戏从程序目录读取 `lang\en\SUBS_EN.bin`。下面的命令用本机英文稿生成该文件，不修改原版文件或简中补丁。
+
+Run from the repository root with Python 3.10 or newer. Replace the two example directories with your transcript folder and the folder containing `sm2.exe`.
+
+```powershell
+python -I -X utf8 l10n/tools/subs_en.py --source "D:\transcripts" --output "D:\WebBug2\lang\en\SUBS_EN.bin"
+```
+
+Supply two UTF-8 CSV files. Match the IDs in `loc/subs/` for every row with a nonempty Chinese caption. The tool reads timing from those repository files.
+
+| File | Required columns |
+|---|---|
+| `cutscenes.csv` | `scene,seg,english` |
+| `dialogue.csv` | `id,english` |
+
+The first nonempty field among `english_fixed`, `english` and `english_asr` wins. Optionally pass `--asr DIR` with `DIR/<bank>/<id>.json` files containing Whisper segments. Segment boundaries are used only when the transcript matches. Keep transcripts and generated tables outside Git.
+
+Select English as the **game language** in either launcher. The same subtitle size, position and backdrop settings apply in both languages. If the table is missing or invalid, the game keeps running and writes the reason to `sm2.log`.
