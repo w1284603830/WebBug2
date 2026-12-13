@@ -48,7 +48,7 @@
 #include <vector>
 
 #ifndef SM2_VERSION_W
-#define SM2_VERSION_W L"0.4.3"
+#define SM2_VERSION_W L"0.4.4"
 #endif
 
 namespace {
@@ -273,7 +273,7 @@ enum XbeState { kXbeChecking, kXbeOk, kXbeUnknown, kXbeMissing };
 std::atomic<int> g_xbe{kXbeChecking};
 std::wstring g_xbe_path;
 bool g_exe_ok;
-bool g_english_subs_present;
+bool g_english_subs_available;
 
 std::wstring find_xbe()
 {
@@ -299,7 +299,7 @@ std::wstring find_xbe()
 void check_files()
 {
     g_exe_ok = exists(g_dir + L"\\sm2.exe") && exists(g_dir + L"\\sm2rt.dll");
-    g_english_subs_present = exists(g_dir + L"\\lang\\en\\SUBS_EN.bin");
+    g_english_subs_available = exists(g_dir + L"\\lang\\en\\SUBS_EN.bin") || setup::english_needed(g_dir);
     g_xbe_path = find_xbe();
     if (g_xbe_path.empty()) { g_xbe = kXbeMissing; return; }
     std::wstring path = g_xbe_path;
@@ -931,10 +931,10 @@ std::vector<Row> make_rows(int page)
         seg(30, T(L"游戏语言", L"Game language"), T(L"简体中文在「文件」页安装", L"Simplified Chinese is installed on the Files page"), T(L"简体中文版在「文件 › 游戏文件与简体中文版」里由语言补丁生成（lang\\zh-Hans）。", L"The Simplified Chinese version is built from the language patch under “Files › Game files & Simplified Chinese” (lang\\zh-Hans)."),
             {L"简体中文", L"English"}, []() { return g_set.game_language == "zh-Hans" ? 0 : 1; },
             [](int i) { g_set.game_language = i == 0 ? "zh-Hans" : "en"; changed(); }, kReadyLanguage);
-        const bool missing = g_set.game_language == "en" && !g_english_subs_present;
+        const bool missing = g_set.game_language == "en" && !g_english_subs_available;
         seg(35, T(L"字幕底框", L"Subtitle backdrop"),
             missing ? T(L"未安装英文字幕", L"English captions not installed") : T(L"字幕的背景样式", L"Subtitle background style"),
-            missing ? T(L"将英文字幕表放在游戏目录的 lang\\en\\SUBS_EN.bin。", L"Place the English caption file at lang\\en\\SUBS_EN.bin in the game folder.")
+            missing ? T(L"从发布包恢复 patches\\en.sm2p，再启动英文版游戏。", L"Restore patches\\en.sm2p from the release and start the game in English.")
                     : T(L"无：透明描边。半透明：柔和深蓝底条（建议）。深色：高对比影院黑底框。", L"Off: outlined text only. Translucent: a soft dark-blue bar (recommended). Dark: a high-contrast black box."),
             {T(L"无", L"Off"), T(L"半透明", L"Translucent"), T(L"深色", L"Dark")}, []() { return g_set.sub_bg; },
             [](int i) { g_set.sub_bg = i; changed(); });

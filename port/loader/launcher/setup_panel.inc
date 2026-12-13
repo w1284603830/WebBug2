@@ -1,6 +1,6 @@
 // 文件 > 游戏文件与简体中文版: the first-run setup. Choose the player's own disc image (ISO) or a folder with the
-// game's files, check that it is Spider-Man 2 (World), copy the image's files to game\, and make lang\zh-Hans from
-// the language patch (patches\zh-Hans.sm2p). The work runs on a thread (gamesetup.h); this file draws it.
+// game's files, check that it is Spider-Man 2 (World), copy the image's files to game\, and build the language
+// folders from patches\*.sm2p. The work runs on a thread (gamesetup.h); this file draws it.
 // Included by launcher.cpp after pad_panel.inc.
 
 bool g_setup_open = false;
@@ -15,7 +15,7 @@ std::mutex g_sj_mx;
 std::wstring g_sj_stage, g_sj_err;   // guarded by g_sj_mx
 std::wstring g_sj_game;              // a chosen folder to remember as game_path ("" = game\ beside the program)
 bool g_sj_set_game = false, g_sj_lang_done = false;
-std::atomic<bool> g_sj_in_lang{false}; // the job has reached lang\zh-Hans (--prepare's progress)
+std::atomic<bool> g_sj_in_lang{false}; // the job has reached the language patches (--prepare's progress)
 double g_sj_end = 0;
 
 struct LangState {
@@ -71,12 +71,18 @@ bool recycle(const std::wstring &dir)
     return SHFileOperationW(&op) == 0 && !setup::exists(dir);
 }
 
-// lang\zh-Hans from the patch and the game in game_dir (on the job thread)
-bool sj_install_lang(const std::wstring &game_dir)
+// On upgrade either language may already be installed.
+bool sj_install_languages(const std::wstring &game_dir, bool build_zh)
 {
+    std::wstring err;
+    if (setup::english_needed(g_dir)) {
+        sj_stage(T(L"正在生成英文字幕…", L"Building English captions…"));
+        g_sj_in_lang = true;
+        if (!setup::ensure_english_captions(g_dir, game_dir, g_sjp, err)) { sj_fail(err); return false; }
+    }
+    if (!build_zh) return true;
     sj_stage(T(L"正在读取语言补丁…", L"Reading the language patch…"));
     setup::LangPatch p;
-    std::wstring err;
     if (!setup::lp_read(patch_file(), p, err)) { sj_fail(err); return false; }
     std::wstring part = lang_dir() + L".partial", old = lang_dir() + L".old";
     if (!recycle(part) || !recycle(old)) { sj_fail(T(L"无法清理上次未完成的 lang\\zh-Hans", L"Can't clean up the unfinished lang\\zh-Hans from last time")); return false; }
@@ -148,7 +154,7 @@ template <class F> void sj_make_game(uint64_t bytes, const wchar_t *stage, F fil
     }
     g_sj_game.clear();
     g_sj_set_game = true;
-    if (setup::exists(patch_file()) && !sj_install_lang(game)) return;
+    if (!sj_install_languages(game, setup::exists(patch_file()))) return;
     g_sj = kSetupOk;
 }
 
@@ -184,13 +190,13 @@ void sj_run_folder(std::wstring dir)
     if (!err.empty()) { sj_fail(err); return; }
     g_sj_game = dir;
     g_sj_set_game = true;
-    if (setup::exists(patch_file()) && !sj_install_lang(dir)) return;
+    if (!sj_install_languages(dir, setup::exists(patch_file()))) return;
     g_sj = kSetupOk;
 }
 
 void sj_run_lang(std::wstring game_dir)
 {
-    if (sj_install_lang(game_dir)) g_sj = kSetupOk;
+    if (sj_install_languages(game_dir, true)) g_sj = kSetupOk;
 }
 
 template <class F> void sj_start(F fn, std::wstring arg)
@@ -462,7 +468,7 @@ int setup_job_cli(const std::wstring &kind, const std::wstring &arg, const std::
 // ---------------------------------------------------------------- RecompLauncher's setup step
 // --prepare [--game=PATH] [--setup-log FILE]: recomplauncher.json's prepare. No window and no questions: the player's
 // disc image or extracted folder is copied to game\ (kept when game\ already holds the World build, so the run after an
-// update needs no copy), then lang\zh-Hans is built when it is missing or older than the language patch. Prints
+// update needs no copy), then missing English captions and missing or outdated Chinese files are built. Prints
 // "progress <0-1> <text>" lines on stdout (UTF-8), "wrong-input game <why>" for a copy that is not Spider-Man 2
 // (World), and the reason last when it fails. sm2.ini is left alone. Exit code 0 = ready to play.
 HANDLE g_rl_out = nullptr;
@@ -517,7 +523,8 @@ int prepare_run(const std::wstring &copy)
         return 1;
     }
     lang_refresh();
-    if (have && (!g_ls.patch || lang_current())) {
+    const bool need_zh = g_ls.patch && !lang_current();
+    if (have && !need_zh && !setup::english_needed(g_dir)) {
         rl_progress(1, L"Already built");
         return 0;
     }
@@ -527,8 +534,9 @@ int prepare_run(const std::wstring &copy)
     g_sj_set_game = g_sj_lang_done = false;
     g_sj_in_lang = false;
     std::thread job([&] {
-        if (have) sj_run_lang(game);
-        else if (folder) sj_run_copy(copy);
+        if (have) {
+            if (sj_install_languages(game, need_zh)) g_sj = kSetupOk;
+        } else if (folder) sj_run_copy(copy);
         else sj_run_iso(copy);
     });
     std::wstring said;

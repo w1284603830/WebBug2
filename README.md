@@ -4,13 +4,13 @@
 
 # WebBug2 —— 《蜘蛛侠 2》（Xbox）PC 原生移植与简体中文版
 
-**简体中文** · [English](#english) · [更新与修复（尚未发布）](docs/releases/unreleased.md)
+**简体中文** · [English](#english) · [v0.4.4 更新与修复](docs/releases/v0.4.4.md)
 
-把 Xbox 版《Spider-Man 2》（Treyarch，2004）变成可以在 Windows 上直接运行的 PC 版，并附上简体中文翻译和中文字幕。
+把 Xbox 版《Spider-Man 2》（Treyarch，2004）变成可以在 Windows 上直接运行的 PC 版，并附上简体中文翻译和中英文字幕。
 
 - `sm2.exe` 读取**你自己光盘里的** `default.xbe`，在 PC 上直接执行原版的 x86 代码；Xbox 内核、Direct3D 8、DirectSound、XInput 由 `sm2rt.dll` 代替。它不是模拟器，也不是重制版。
 - 游戏文件不做修改，补丁只在内存中生效。
-- 简体中文版在你的电脑上用语言补丁从你自己的游戏文件生成。**本仓库和发布包都不含任何游戏代码或游戏资料。**
+- 简体中文版和英文字幕由语言补丁配合你自己的游戏文件在本机生成。**本仓库和发布包都不含任何游戏代码或游戏资料。**
 - 在原版之上重新做了菜单、镜头、键鼠操作、按键提示和字幕，详见[与原版的不同](#与原版的不同)。
 - 游戏内菜单和启动器都有简体中文与英文两种界面。
 
@@ -59,12 +59,12 @@
 2. 运行 `SM2Launcher.exe`。第一次会自动打开「文件 › 游戏文件与简体中文版」：
    - **选择 ISO…**：选你的光盘镜像。游戏文件会校验并复制到启动器旁边的 `game\`。
    - 或者 **选择资料夹…**：选已经解出、里面有 `default.xbe` 的文件夹。
-3. 启动器接着用语言补丁生成 `lang\zh-Hans`。全程逐一核对 SHA-256，几秒到一分钟。
+3. 启动器接着用两个语言补丁生成 `lang\zh-Hans` 和 `lang\en\SUBS_EN.bin`。全程逐一核对 SHA-256，几秒到一分钟。
 4. 按「开始游戏」。游戏语言在「系统」页切换，简体中文或 English。
 
 设置保存在 `sm2.ini`，存档在 `savedata\`，记录在 `sm2.log`，都在程序旁边。
 
-也可以用 [RecompLauncher](https://recomplauncher.com)：发布包里附有 `recomplauncher.json`。在 RecompLauncher 里选好光盘镜像（或解出的文件夹）后，它用同样的步骤复制游戏文件、生成简体中文版，之后按 Play 直接启动 `sm2.exe`。从 RecompLauncher 安装时游戏默认是英文，要玩中文版，在它的游戏页把「Game language」改成「Simplified Chinese」。语言和主要的画面设置都在这个游戏页里，其余设置打开游戏文件夹里的 `SM2Launcher.exe` 修改。更新由 RecompLauncher 负责，从它启动时启动器不会自己检查更新。
+也可以用 [RecompLauncher](https://recomplauncher.com)：发布包里附有 `recomplauncher.json`。在 RecompLauncher 里选好光盘镜像（或解出的文件夹）后，它用同样的步骤复制游戏文件、生成简体中文版和英文字幕，之后按 Play 直接启动 `sm2.exe`。从 RecompLauncher 安装时游戏默认是英文，要玩中文版，在它的游戏页把「Game language」改成「Simplified Chinese」。语言和主要的画面设置都在这个游戏页里，其余设置打开游戏文件夹里的 `SM2Launcher.exe` 修改。更新由 RecompLauncher 负责，从它启动时启动器不会自己检查更新。
 
 ## 与原版的不同
 
@@ -83,7 +83,7 @@
 | 按键提示 | 只有 Xbox 手柄图示 | 按你实际的键位和设备显示键盘、鼠标、Xbox 或 PlayStation 图示 |
 | 菜单 | 原版菜单 | 重新绘制标题、暂停、选项、进度、存读档、商店、结算、教学卡、读取画面；流程仍由原版处理 |
 | 起名 | 用手柄逐个选字母 | 重新绘制的起名页：键盘直接打字，鼠标或手柄点选 |
-| 字幕 | 没有 | 约 2300 句中文字幕，支持导入本机英文字幕，两种语言共用显示设置 |
+| 字幕 | 没有 | 约 2300 句中文字幕和 2937 段英文字幕，两种语言共用显示设置 |
 | 中文 | 没有 | 简体中文界面 1103 条，可与 English 切换 |
 | 读取 | — | 快速读取：开机到可操作约 10 秒 → 约 5 秒（后台测试） |
 | 存档 | Xbox 硬盘 | 程序旁的 `savedata\`；启动器可以备份与还原 |
@@ -142,7 +142,7 @@
 ### 字幕与中文
 
 - 过场、电影和剧情对话有约 2300 句中文字幕。月海汉化组参考 Whisper 听写稿进行翻译和中文校对。
-- 选择 English 时自动读取游戏程序旁的 `lang\en\SUBS_EN.bin`。英文听写稿和字幕表不随源码提供，可[用自己的英文稿生成字幕表](l10n/README.md#english-captions)。没有字幕表也能正常玩英文版。
+- 将**游戏语言**切换到 English 即可显示英文字幕。升级时请一并解压 `patches\en.sm2p`，首次以英文启动时会自动补齐缺失的字幕表，保留已有的自定义字幕。英文字幕根据原版配音听写，可能有听写错误。详见[字幕生成说明](l10n/README.md#english-captions)。
 - 字幕用 DirectWrite 按实际分辨率绘制，可以选底框（无描边／半透明／深色）、大小（小／标准／大）和位置（偏低／标准／偏高）。打开游戏页面时自动隐藏，教学卡出现时自动往上让开。
 - **简体中文界面**：1103 条，字形用 Noto Sans SC，开场致谢卡的组名用 MoonStarsKai。
 - **中文存档修正**：用中文名字的存档，读档时会被当成别的存档而跳回起名页。原因是移植的内核函数对存档名的编码与 Xbox 不同，写入和读回时不一致；现在改成和 Xbox 内核一样，旧存档不用转换。
@@ -243,7 +243,7 @@ cmake --build --preset vs2022-release
 - [extract-xiso](https://github.com/XboxDev/extract-xiso)：XDVDFS 格式的参考。启动器与 `l10n/tools/xiso_*.py` 是自己写的实现。
 - [Capstone](https://www.capstone-engine.org/)：开发工具里的反汇编。
 - IDA、Ghidra：逆向分析。
-- [Whisper large-v3](https://github.com/openai/whisper)，经由 [faster-whisper](https://github.com/SYSTRAN/faster-whisper)：游戏没有字幕，英文台词先由它听写，再人工校对和翻译。
+- [Whisper large-v3](https://github.com/openai/whisper)，经由 [faster-whisper](https://github.com/SYSTRAN/faster-whisper)：游戏没有字幕，英文台词先由它听写，再由汉化组翻译并校对中文。
 - Google Gemini：按键提示图。
 
 **算法**
@@ -261,13 +261,13 @@ cmake --build --preset vs2022-release
 
 ## English
 
-[Changes and fixes (unreleased)](docs/releases/unreleased.md#english)
+[Changes and fixes in v0.4.4](docs/releases/v0.4.4.md#english)
 
 WebBug2 is a native Windows port of the original Xbox **Spider-Man 2** (Treyarch, 2004) with a Simplified Chinese translation and new subtitles.
 
 - `sm2.exe` loads the `default.xbe` from **your own disc** and runs its x86 code directly. `sm2rt.dll` stands in for the Xbox kernel, Direct3D 8, DirectSound and XInput. It is neither an emulator nor a remake.
 - Game files are never modified; patches live in memory.
-- The Chinese version is generated on your PC from your own game files by a language patch. **Neither this repository nor its releases contain any game code or data.**
+- Language patches build the Chinese version and English captions on your PC from your own game files. **Neither this repository nor its releases contain any game code or data.**
 - On top of the original game, the menus, camera, keyboard and mouse controls, button prompts and subtitles were redone. See [What differs from the original](#what-differs-from-the-original).
 - The in-game menus and the launcher are in English or Simplified Chinese.
 
@@ -316,12 +316,12 @@ The menu pictures are drawn offline by `port/tools/menu_preview --en` with the p
 2. Run `SM2Launcher.exe`. The first time, it opens Files › Game files & Simplified Chinese:
    - **Choose ISO…** picks your disc image; the game files are checked and copied to `game\` next to the launcher;
    - or **Choose folder…** picks an extracted folder that contains `default.xbe`.
-3. The launcher then builds `lang\zh-Hans` from the language patch, checking SHA-256 throughout. This takes a few seconds to a minute.
+3. The launcher builds `lang\zh-Hans` and `lang\en\SUBS_EN.bin` from the two language patches, checking SHA-256 throughout. This takes a few seconds to a minute.
 4. Press Start game. Switch the game language (Simplified Chinese or English) on the System page.
 
 Settings are kept in `sm2.ini`, saves in `savedata\` and the log in `sm2.log`, all next to the program.
 
-[RecompLauncher](https://recomplauncher.com) works too: every release carries a `recomplauncher.json`. Once you pick your disc image (or extracted folder) there, it copies the game files and builds the Simplified Chinese version the same way, and Play starts `sm2.exe` directly. Installed this way the game starts in English; to play in Simplified Chinese, set Game language on its game page. The language and the main video settings are on that page; for the rest, open `SM2Launcher.exe` in the game's folder. RecompLauncher keeps WebBug2 up to date, so the launcher doesn't check for updates when started from it.
+[RecompLauncher](https://recomplauncher.com) works too: every release carries a `recomplauncher.json`. Once you pick your disc image (or extracted folder) there, it copies the game files and builds Simplified Chinese and English captions the same way, and Play starts `sm2.exe` directly. Installed this way the game starts in English; to play in Simplified Chinese, set Game language on its game page. The language and the main video settings are on that page; for the rest, open `SM2Launcher.exe` in the game's folder. RecompLauncher keeps WebBug2 up to date, so the launcher doesn't check for updates when started from it.
 
 ### What differs from the original
 
@@ -340,7 +340,7 @@ The port runs the original game code: levels, story, missions, combat numbers an
 | Button prompts | Xbox controller pictures only | Keyboard, mouse, Xbox or PlayStation pictures that match your actual bindings and device |
 | Menus | Original menus | Redrawn title, pause, options, progress, save/load, shop, results, tutorial cards and loading screen; the original game still runs the flow |
 | Naming a save | Picking letters one by one with the pad | A redrawn name page: type on the keyboard, or pick with the mouse or pad |
-| Subtitles | None | About 2,300 Chinese lines and support for a local English caption file, with shared display settings |
+| Subtitles | None | About 2,300 Chinese lines and 2,937 English cues, with shared display settings |
 | Chinese | None | 1,103 Simplified Chinese interface strings; switchable with English |
 | Loading | — | Fast loading: about 10 s → about 5 s from start-up to the first playable frame (background tests) |
 | Saves | Xbox hard disk | `savedata\` next to the program; the launcher can back them up and restore them |
@@ -399,7 +399,7 @@ The port replaces how the menus look and how you operate them. Choices, buttons 
 **Subtitles and Chinese**
 
 - Cutscenes, movies and story dialogue have about 2,300 Chinese subtitle lines. The Yuehai translation group (月海汉化组) used Whisper transcripts to translate and proofread the Chinese text.
-- In English, the game automatically loads `lang\en\SUBS_EN.bin` next to `sm2.exe`. The source tree omits the English transcript and caption file. You can [build the file from your own transcript](l10n/README.md#english-captions). Without it the game runs in English without captions.
+- Set **Game language** to English for captions. When upgrading, include `patches\en.sm2p`. The first launch in English builds any missing caption file and preserves existing custom captions. The captions are transcribed from the original voices and may contain errors. See [how captions are built](l10n/README.md#english-captions).
 - Subtitles are drawn with DirectWrite at the actual resolution. You can choose the box (outline, translucent or dark), the size (small, standard or large) and the position (low, standard or high). They hide while a game page is open and move up out of the way of tutorial cards.
 - **Simplified Chinese interface.** 1,103 strings, with Noto Sans SC glyphs; the group name on the opening credits card uses MoonStarsKai.
 - **Chinese save names.** A save with a Chinese name used to be mistaken for another save when loading, sending you back to the naming page. The port's kernel function encoded save names differently from the Xbox, so writing and reading did not match. It now matches the Xbox kernel, and old saves need no conversion.
@@ -498,7 +498,7 @@ All of these load the original XBE, run its x86 code directly and replace the ke
 - [extract-xiso](https://github.com/XboxDev/extract-xiso): reference for the XDVDFS format. The launcher and `l10n/tools/xiso_*.py` are our own implementations.
 - [Capstone](https://www.capstone-engine.org/): disassembly in the development tools.
 - IDA and Ghidra: reverse engineering.
-- [Whisper large-v3](https://github.com/openai/whisper) through [faster-whisper](https://github.com/SYSTRAN/faster-whisper): the game has no subtitles, so the English lines were transcribed with it first, then checked and translated by hand.
+- [Whisper large-v3](https://github.com/openai/whisper) through [faster-whisper](https://github.com/SYSTRAN/faster-whisper): the game has no subtitles, so the team transcribed the English voices with Whisper, then translated and proofread the Chinese text.
 - Google Gemini: the button prompt pictures.
 
 **Algorithms**

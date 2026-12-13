@@ -389,7 +389,7 @@ def test_pads(tmp, exe):
     check('launcher runs without SDL3.dll', r.returncode == 0 and os.path.isfile(png), f'exit {r.returncode}')
 
 
-def test_subtitles(tmp):
+def test_subtitles(tmp, exe):
     import subs_en
     from unittest.mock import patch
     print('subtitles')
@@ -401,7 +401,13 @@ def test_subtitles(tmp):
     write(src / 'cutscenes.csv', b'scene,seg,english_fixed,english_asr\nroom,1,Corrected.,Draft.\n')
     with patch.object(subs_en.paths, 'LOC', loc):
         write(src / 'dialogue.csv', b'id,english\nTEST,Short.\n')
-        data, stats = subs_en.build(src)
+        data, stats = subs_en.build(src, sounds={b'ROOM', b'TEST'})
+        try:
+            subs_en.build(src, sounds={b'ROOM'})
+        except ValueError as e:
+            check('reject unknown voice', 'TEST' in str(e))
+        else:
+            check('reject unknown voice', False)
         check('timing keys and corrections', stats['sounds'] == stats['cues'] == 2 and
               b'Corrected.\0' in data and b'Draft.' not in data and b'Short.\0' in data)
         header = struct.unpack_from('<4sIIII', data)
@@ -415,6 +421,33 @@ def test_subtitles(tmp):
                 check('reject ' + why, True)
             else:
                 check('reject ' + why, False)
+    # A synthetic uppercase disc dictionary exercises both COPY variants and
+    # punctuation absent from the dictionary. Keep the offsets nonzero.
+    game, lang = Path(tmp) / 'en_game', Path(tmp) / 'en_lang'
+    patch_file = Path(tmp) / 'en.sm2p'
+    rel = 'data/packs/amalga_xb.pak'
+    write(game / rel, b'prefix\0CORRECTED\0SHORT\0')
+    write(lang / 'SUBS_EN.bin', data)
+    blob, _ = langpatch.make(patch_file, lang, game, dict(language='en'), [('SUBS_EN.bin', rel)],
+                             differ=lambda s, d, _: subs_en.caption_ops(d, s[7:], 7))
+    _, (f,) = langpatch.read(patch_file)
+    check('caption delta references disc text', {k for k, _, _ in f['ops']} == {0, 1, 2}
+          and b'Corrected' not in blob and b'Short' not in blob)
+    out = Path(tmp) / 'en_out'
+    langpatch.apply(patch_file, game, out)
+    check('caption patch (python)', read(out / 'SUBS_EN.bin') == data)
+    if exe:
+        native = Path(tmp) / 'en_native'
+        rc, log = launcher_run(exe, ['--setup-patch', patch_file, game, native], Path(tmp) / 'en.log')
+        check('caption patch (launcher)', rc == 0 and read(native / 'SUBS_EN.bin') == data, log)
+    patches = Path(REPO) / 'l10n/patches'
+    meta, (en,) = langpatch.read(patches / 'en.sm2p')
+    _, chinese = langpatch.read(patches / 'zh-Hans.sm2p')
+    pak = next(f for f in chinese if f['source'] == rel)
+    check('release captions use the same World pack as Chinese',
+          meta['language'] == 'en' and meta['base_xbe_sha256'] == subs_en.paths.WORLD_XBE_SHA256
+          and en['out'] == 'SUBS_EN.bin' and en['source'] == rel and en['source_sha256'] == pak['source_sha256']
+          and sum(n for _, _, n in en['ops']) == en['size'] and any(k == langpatch.COPY_LOWER for k, _, _ in en['ops']))
     text = ('Keep the jump button together. ' * 12).strip()
     cues = subs_en.divide(text, 0, 20)
     check('long tutorial keeps controls, timing and words', len(cues) > 1 and
@@ -454,7 +487,7 @@ def main():
         if 'recomp' in want:
             test_recomp(tmp, exe, rng)
         if 'subtitles' in want:
-            test_subtitles(tmp)
+            test_subtitles(tmp, exe)
         if 'publish' in want:
             print('publish')
             r = subprocess.run([sys.executable, '-I', os.path.join(REPO, 'tools', 'publish_check.py')],

@@ -17,11 +17,12 @@ Format (little endian; all sizes in bytes):
               u64 output size  32 output SHA-256
               u32 op_count, then ops:  u8 0 COPY u64 source offset u64 length
                                        u8 1 DATA u64 length, the bytes
+                                       u8 2 COPY_LOWER like COPY, folding ASCII A-Z to a-z
 """
 import hashlib, json, os, struct, sys
 
 MAGIC = b'SM2LPAT1'
-COPY, DATA = 0, 1
+COPY, DATA, COPY_LOWER = 0, 1, 2
 
 
 def sha256_bytes(b):
@@ -62,7 +63,7 @@ def diff(src, dst, block):
     return ops
 
 
-def make(out_path, lang_dir, game_dir, meta, files):
+def make(out_path, lang_dir, game_dir, meta, files, differ=diff):
     """files: [(out relative path, source relative path or '')]."""
     parts = [MAGIC]
     mj = json.dumps(meta, ensure_ascii=False, sort_keys=True).encode('utf-8')
@@ -71,18 +72,20 @@ def make(out_path, lang_dir, game_dir, meta, files):
     for rel, src_rel in files:
         dst = open(os.path.join(lang_dir, rel), 'rb').read()
         src = open(os.path.join(game_dir, src_rel), 'rb').read() if src_rel else b''
-        ops = diff(src, dst, 2048 if len(dst) > (64 << 20) else 64) if src else [(DATA, 0, len(dst))]
+        ops = differ(src, dst, 2048 if len(dst) > (64 << 20) else 64) if src else [(DATA, 0, len(dst))]
         r, s = rel.encode('utf-8'), src_rel.encode('utf-8')
         parts += [struct.pack('<H', len(r)), r, struct.pack('<H', len(s)), s,
                   struct.pack('<Q', len(src)), sha256_bytes(src) if src else bytes(32),
                   struct.pack('<Q', len(dst)), sha256_bytes(dst), struct.pack('<I', len(ops))]
         new = 0
         for kind, a, n in ops:
-            if kind == COPY:
-                parts.append(struct.pack('<BQQ', COPY, a, n))
-            else:
+            if kind in (COPY, COPY_LOWER):
+                parts.append(struct.pack('<BQQ', kind, a, n))
+            elif kind == DATA:
                 parts += [struct.pack('<BQ', DATA, n), dst[a:a + n]]
                 new += n
+            else:
+                raise ValueError('bad op')
         report.append(dict(file=rel, source=src_rel, size=len(dst), ops=len(ops), new_bytes=new))
     blob = b''.join(parts)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
@@ -119,8 +122,8 @@ def read(path):
         ops = []
         for _ in range(r.u('I')):
             kind = r.u('B')
-            if kind == COPY:
-                ops.append((COPY, r.u('Q'), r.u('Q')))
+            if kind in (COPY, COPY_LOWER):
+                ops.append((kind, r.u('Q'), r.u('Q')))
             elif kind == DATA:
                 n = r.u('Q'); ops.append((DATA, r.take(n), n))
             else:
@@ -142,7 +145,8 @@ def apply(path, game_dir, out_dir):
                 raise SystemExit(f"{f['source']}: not the expected original (Spider-Man 2 World)")
         out = bytearray()
         for kind, a, n in f['ops']:
-            out += src[a:a + n] if kind == COPY else a
+            chunk = a if kind == DATA else src[a:a + n]
+            out += chunk.lower() if kind == COPY_LOWER else chunk
         if len(out) != f['size'] or hashlib.sha256(out).hexdigest() != f['sha256']:
             raise SystemExit(f"{f['out']}: result differs from the patch's hash")
         p = os.path.join(out_dir, *f['out'].split('/'))

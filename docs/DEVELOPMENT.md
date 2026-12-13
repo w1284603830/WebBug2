@@ -41,7 +41,7 @@ tools/publish_check.py  公开前检查（CI、pre-commit）
 
 **中文版**：`lang\zh-Hans\default.xbe` 是汉化补丁版 XBE（多一个 `.zhpatch` 区段：双字节中文编码、第二遍绘制的中文字库、字幕挂钩）。`manifest.json` 记录它的哈希和底版哈希，载入器核对后才使用。
 
-英文原版由 `sm2_english_subs.cpp` 检查可选的本地字幕表和两个语音入口，再接入 `l10n/patch/subs_clock.h`。简中补丁和英文版共用语音计时、暂停状态和过场优先级，使用同一个 DirectWrite 字幕层。详见[本地生成步骤](../l10n/README.md#english-captions)。
+英文原版由 `sm2_english_subs.cpp` 在缺少字幕表时调用与启动器相同的 `setup::ensure_english_captions`，校验字幕表和两个语音入口后，再接入 `l10n/patch/subs_clock.h`。简中补丁和英文版共用语音计时、暂停状态和过场优先级，使用同一个 DirectWrite 字幕层。详见[本地生成步骤](../l10n/README.md#english-captions)。
 
 ## 构建
 
@@ -98,16 +98,16 @@ cmake --build --preset vs2022-release
 
 ## 语言补丁
 
-格式见 `l10n/tools/langpatch.py` 开头：每个输出文件由「从原文件复制 [偏移, 长度]」和「新数据」两种指令组成，前后都有 SHA-256。
+格式见 `l10n/tools/langpatch.py` 开头：`COPY` 按偏移量和长度复制原文件片段，`COPY_LOWER` 在复制时将 ASCII 大写字母转为小写，`DATA` 写入新增数据。输入与输出都校验 SHA-256。
 
 - 启动器里的实现：`port/loader/launcher/gamesetup.h` 的 `lp_read`、`lp_apply`，格式相同。
-- 补丁只含新内容：中文字库、字串表、注入代码与字幕（约 0.8 MB），不含游戏资料。
+- 简中补丁包含中文字库、字串表、注入代码与字幕。英文补丁用 World 版英文字符串池的片段重建听写稿，带有语音编号、时间轴和排版数据。两者均不附原盘文件。
 
 ## 发布
 
 - 每次 push 与 PR：GitHub Actions（`.github/workflows/build.yml`）跑 `publish_check`、用 `ci` preset 编译、跑 `tests/run_tests.py`、打包成 artifact。
 - 打 tag `vX.Y.Z` 后，同一个流程再把包发布到 Releases。打包用 `tools/make_release.ps1`：
-  - `WebBug2-<版本>-win32.zip`：程序、`SDL3.dll`、启动器、`patches/zh-Hans.sm2p`、`licenses/`、`README.md`、`LICENSE`；
+  - `WebBug2-<版本>-win32.zip`：程序、`SDL3.dll`、启动器、`patches/zh-Hans.sm2p`、`patches/en.sm2p`、`licenses/`、`README.md`、`LICENSE`；
   - 另附 `-symbols.zip`：`sm2rt.pdb` 与 `.map`，用来解读崩溃报告。
 - 本机也可以直接运行 `tools/make_release.ps1`。
 
@@ -117,7 +117,7 @@ cmake --build --preset vs2022-release
 
 - **安装步骤**：`SM2Launcher.exe --prepare --game={input:game}`（`setup_panel.inc` 的 `prepare_cli`）。不开视窗、不问问题，沿用视窗里的同一套工作：
   1. 把镜像解出，或把解出的资料夹复制到 `game\`。`game\` 已经是 World 版时保留。
-  2. `lang\zh-Hans` 没有或比语言补丁旧时重新生成。
+  2. 缺少 `lang\en\SUBS_EN.bin` 时生成英文字幕。`lang\zh-Hans` 没有或比语言补丁旧时重新生成。
   3. 都已就绪时印 `progress 1 Already built` 并以 0 结束。
 - **输出**：进度是 stdout 上的 `progress <0–1> <文字>`（UTF-8）。选错的镜像印 `wrong-input game <原因>`。失败时最后一行是原因。
 - **不需要原盘的重跑**：RecompLauncher 在每次更新后都会再跑一次，这时可能不带 `--game`（`keeps_copy`），所以安装步骤只靠 `game\` 就要能完成。

@@ -352,7 +352,7 @@ inline bool folder_copy(const std::wstring &src, const std::vector<FolderFile> &
 
 // ---------------------------------------------------------------- language patch (l10n/tools/langpatch.py)
 struct LpOp {
-    uint8_t kind = 0;      // 0 COPY (source offset), 1 DATA (offset into the patch)
+    uint8_t kind = 0;      // 0 COPY, 1 DATA (offset into the patch), 2 COPY with ASCII lowercase
     uint64_t at = 0, len = 0;
 };
 struct LpFile {
@@ -383,12 +383,12 @@ struct LangPatch {
     }
 };
 
-inline bool lp_read(const std::wstring &path, LangPatch &p, std::wstring &err)
+inline bool lp_read(const std::wstring &path, LangPatch &p, std::wstring &err, uint64_t max_size = 256u << 20)
 {
     File f(path);
     if (!f.ok()) { err = T(L"找不到语言补丁 ", L"Language patch not found: ") + path; return false; }
     uint64_t size = f.size();
-    if (size < 16 || size > (256u << 20)) { err = T(L"语言补丁大小不对", L"The language patch has the wrong size"); return false; }
+    if (size < 16 || size > max_size) { err = T(L"语言补丁大小不对", L"The language patch has the wrong size"); return false; }
     p.blob.resize((size_t)size);
     if (!f.read_at(0, p.blob.data(), (uint32_t)size)) { err = T(L"语言补丁读取失败", L"Couldn't read the language patch"); return false; }
     size_t pos = 0;
@@ -431,15 +431,17 @@ inline bool lp_read(const std::wstring &path, LangPatch &p, std::wstring &err)
         for (uint64_t k = 0; k < nops && !bad; k++) {
             LpOp op;
             op.kind = (uint8_t)u(1);
-            if (op.kind == 0) {
+            if (op.kind == 0 || op.kind == 2) {
                 op.at = u(8);
                 op.len = u(8);
                 if (op.at + op.len > lf.source_size || op.at + op.len < op.at) bad = true;
             } else if (op.kind == 1) {
                 op.len = u(8);
                 op.at = pos;
-                take((size_t)op.len);
+                if (op.len > size) bad = true;
+                else take((size_t)op.len);
             } else bad = true;
+            if (op.len > lf.size - total) bad = true;
             total += op.len;
             lf.ops.push_back(op);
         }
@@ -463,7 +465,7 @@ inline std::wstring lp_path(const std::wstring &dir, const std::string &rel)
 
 // Make out_dir (created) from game_dir's files. pr.total should be p.work().
 inline bool lp_apply(const LangPatch &p, const std::wstring &game_dir, const std::wstring &out_dir, Progress &pr,
-                     std::wstring &err)
+                     std::wstring &err, bool replace = true)
 {
     std::vector<unsigned char> buf(4 << 20);
     for (const LpFile &lf : p.files) {
@@ -486,8 +488,12 @@ inline bool lp_apply(const LangPatch &p, const std::wstring &game_dir, const std
                     if (pr.cancel) { err = T(L"已取消", L"Cancelled"); return false; }
                     uint32_t n = (uint32_t)std::min<uint64_t>(buf.size(), op.len - k);
                     const unsigned char *data;
-                    if (op.kind == 0) {
+                    if (op.kind == 0 || op.kind == 2) {
                         if (!src.read_at(op.at + k, buf.data(), n)) { err = T(L"读取游戏文件失败", L"Reading a game file failed"); return false; }
+                        if (op.kind == 2) {
+                            for (uint32_t j = 0; j < n; ++j)
+                                if (buf[j] >= 'A' && buf[j] <= 'Z') buf[j] += 'a' - 'A';
+                        }
                         data = buf.data();
                     } else data = &p.blob[(size_t)(op.at + k)];
                     if (!o.write(data, n)) { err = T(L"写入失败（磁盘空间不足？）", L"Write failed (disk full?)"); return false; }
@@ -502,9 +508,40 @@ inline bool lp_apply(const LangPatch &p, const std::wstring &game_dir, const std
             err = T(L"生成的文件校验不符：", L"A built file failed its check: ") + from_utf8(lf.out);
             return false;
         }
-        if (!MoveFileExW(tmp.c_str(), dst.c_str(), MOVEFILE_REPLACE_EXISTING)) { err = T(L"无法写入 ", L"Can't write ") + dst; return false; }
+        if (!MoveFileExW(tmp.c_str(), dst.c_str(), replace ? MOVEFILE_REPLACE_EXISTING : 0)) {
+            DeleteFileW(tmp.c_str());
+            err = T(L"无法写入 ", L"Can't write ") + dst;
+            return false;
+        }
     }
     return true;
+}
+
+// Keep custom caption tables. Builds without the patch can still run the English game.
+inline bool english_needed(const std::wstring &dir)
+{
+    return !exists(dir + L"\\lang\\en\\SUBS_EN.bin") && exists(dir + L"\\patches\\en.sm2p");
+}
+
+// Also used by direct launches after updating a pre-caption installation.
+inline bool ensure_english_captions(const std::wstring &dir, const std::wstring &game, Progress &pr, std::wstring &err)
+{
+    if (!english_needed(dir)) return true;
+    LangPatch p;
+    if (!lp_read(dir + L"\\patches\\en.sm2p", p, err, 4u << 20)) return false;
+    if (p.field("language") != "en" || p.field("base_xbe_sha256") != kWorldXbeSha256 ||
+        p.files.size() != 1 || p.files[0].out != "SUBS_EN.bin" || p.files[0].source != "data/packs/amalga_xb.pak" ||
+        !p.files[0].size || p.files[0].size > (4u << 20)) {
+        err = T(L"英文字幕补丁不匹配", L"Unexpected English caption patch");
+        return false;
+    }
+    if (file_sha256(game + L"\\default.xbe") != kWorldXbeSha256) {
+        err = T(L"英文字幕需要 World 版游戏原档", L"English captions require the original World game");
+        return false;
+    }
+    pr.done = 0;
+    pr.total = p.work();
+    return lp_apply(p, game, dir + L"\\lang\\en", pr, err, false);
 }
 
 // The installed language folder's version and XBE hash (manifest.json), "" when absent.

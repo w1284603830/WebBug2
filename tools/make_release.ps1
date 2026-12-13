@@ -31,7 +31,9 @@ $app = Join-Path $stage 'WebBug2'
 $sym = Join-Path $stage 'symbols'
 New-Item -ItemType Directory -Force $app, $sym, (Join-Path $app 'patches'), (Join-Path $app 'licenses') | Out-Null
 foreach ($f in 'SM2Launcher.exe', 'sm2.exe', 'sm2rt.dll', 'SDL3.dll') { Copy-Item (Join-Path $Bin $f) $app -ErrorAction Stop }
-Copy-Item (Join-Path $root 'l10n\patches\*.sm2p') (Join-Path $app 'patches')
+foreach ($language in 'zh-Hans', 'en') {
+    Copy-Item -LiteralPath (Join-Path $root "l10n\patches\$language.sm2p") (Join-Path $app 'patches') -ErrorAction Stop
+}
 Copy-Item (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE'), (Join-Path $root 'recomplauncher.json') $app
 Copy-Item (Join-Path $root 'licenses\*') (Join-Path $app 'licenses')
 foreach ($f in 'sm2rt.pdb', 'sm2rt.map', 'sm2.pdb', 'SM2Launcher.pdb') {

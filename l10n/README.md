@@ -1,4 +1,4 @@
-# l10n —— 简体中文版
+# l10n —— 简体中文版与英文字幕
 
 | 位置 | 内容 |
 |---|---|
@@ -10,11 +10,12 @@
 | `loc/VERSION` | 译文版本，写进 `manifest.json` 和语言补丁 |
 | `tools/` | 构建管线（Python，GPL-2.0） |
 | `patch/` | 注入 XBE 的中文文字与字幕代码（C，MSVC x86，GPL-2.0） |
-| `patches/zh-Hans.sm2p` | 发布用的语言补丁，启动器套用它 |
+| `patches/zh-Hans.sm2p` | 简体中文语言补丁 |
+| `patches/en.sm2p` | 英文字幕补丁 |
 
 ## 玩家
 
-不需要这里的任何东西：启动器用 `patches/zh-Hans.sm2p` 加上你自己的游戏文件，在本机生成 `lang\zh-Hans`。
+发布包已带两个补丁。启动器读取你自己的 World 版游戏，在本机生成 `lang\zh-Hans` 和 `lang\en\SUBS_EN.bin`，无须 Python 或听写稿。
 
 ## 构建中文版（维护者）
 
@@ -61,12 +62,16 @@ python -I -X utf8 l10n/tools/langpatch.py make             :: -> l10n/patches/zh
 
 ## English captions
 
-英文字幕与简中共用语音编号、时间轴和播放状态。选择 English 后，游戏从程序目录读取 `lang\en\SUBS_EN.bin`。下面的命令用本机英文稿生成该文件，不修改原版文件或简中补丁。
+英文字幕与简中共用语音编号、时间轴和播放状态。升级后第一次以英文启动时，游戏也会自动补齐缺少的字幕表。已有字幕表会保留。若要重新生成，先将原表改名备份，再以英文启动。
 
-Run from the repository root with Python 3.10 or newer. Replace the two example directories with your transcript folder and the folder containing `sm2.exe`.
+Players only need to select English as the game language. The World disc has English voices and interface text, but no dialogue script. The captions follow a transcription of those voices and may contain errors.
+
+### Rebuilding the patch
+
+Maintainers need the World game folder configured above, the local transcripts and Python 3.10 or newer. From the repository root, run the following command. Omit `--patch` to build a private table only.
 
 ```powershell
-python -I -X utf8 l10n/tools/subs_en.py --source "D:\transcripts" --output "D:\WebBug2\lang\en\SUBS_EN.bin"
+python -I -X utf8 l10n/tools/subs_en.py --source "D:\transcripts" --asr "D:\segments" --patch l10n/patches/en.sm2p
 ```
 
 Supply two UTF-8 CSV files. Match the IDs in `loc/subs/` for every row with a nonempty Chinese caption. The tool reads timing from those repository files.
@@ -78,4 +83,6 @@ Supply two UTF-8 CSV files. Match the IDs in `loc/subs/` for every row with a no
 
 The first nonempty field among `english_fixed`, `english` and `english_asr` wins. Optionally pass `--asr DIR` with `DIR/<bank>/<id>.json` files containing Whisper segments. Segment boundaries are used only when the transcript matches. Keep transcripts and generated tables outside Git.
 
-Select English as the **game language** in either launcher. The same subtitle size, position and backdrop settings apply in both languages. If the table is missing or invalid, the game keeps running and writes the reason to `sm2.log`.
+With `--patch`, the compiler checks each sound ID against the SCENE, VOICE and MISC English wave bank directories. It uses the shared `ZSB1` writer and encodes cue text as references into `GLOBALTEXT_ENGLISH` in the original `amalga_xb.pak`. The transcript determines the wording and order. The patch supplies the timing, IDs, table structure and unmatched punctuation. The compiler reapplies the patch and compares the result byte for byte before replacing the release patch.
+
+To verify a patch separately, run `python -I l10n/tools/langpatch.py apply l10n/patches/en.sm2p GAME_DIR OUT_DIR` with an empty output directory. Both the launcher and the game check the PAK and caption file hashes during generation. A missing or invalid table at runtime leaves the game playable and writes the reason to `sm2.log`.

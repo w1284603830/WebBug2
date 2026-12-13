@@ -4,6 +4,7 @@
 #include "common.h"
 #include "image.h"
 #include "xbe.h"
+#include "../launcher/gamesetup.h"
 
 #include <algorithm>
 #include <cstring>
@@ -71,6 +72,10 @@ void jump(uint8_t *site, int (__cdecl *fn)(int))
 bool install()
 {
     if (!g_cfg.sub_modern || !g_cfg.known_build || image_xbe()->section_named(".zhpatch")) return false;
+    setup::Progress pr;
+    std::wstring err;
+    if (!setup::ensure_english_captions(g_cfg.port_dir, g_cfg.game_dir, pr, err))
+        logf("[subs] English caption setup failed: %s", narrow(err).c_str());
     std::ifstream in(g_cfg.port_dir + L"\\lang\\en\\SUBS_EN.bin", std::ios::binary | std::ios::ate);
     if (!in) {
         logf("[subs] optional lang/en/SUBS_EN.bin missing; English game without captions");
