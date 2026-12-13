@@ -4,7 +4,7 @@
 
 # WebBug2 —— 《蜘蛛侠 2》（Xbox）PC 原生移植与简体中文版
 
-**简体中文** · [English](#english)
+**简体中文** · [English](#english) · [更新与修复（尚未发布）](docs/releases/unreleased.md)
 
 把 Xbox 版《Spider-Man 2》（Treyarch，2004）变成可以在 Windows 上直接运行的 PC 版，并附上简体中文翻译和中文字幕。
 
@@ -191,7 +191,7 @@
 - Xbox 以外的手柄（PlayStation、Switch 等）经由 SDL3 读取，只用 SDL 的虚拟手柄测试过，还没有在实机上验证；有问题请回报。
 - 手柄按位置对应：Switch 手柄下方的 B 键等于 Xbox 的 A。Switch 和其他手柄显示 Xbox 的按键提示。
 - 不支持任意宽高比（例如 16:10、21:9），只有 4:3 与 16:9。
-- 回报问题：在启动器「文件 › 生成问题报告」生成压缩包（`sm2.log`、设置、崩溃转储与系统信息，路径已隐去），附到 [Issues](../../issues)。
+- 回报问题时，在启动器「文件 › 生成问题报告」保存压缩包。在 [Issues](../../issues) 分享前请检查内容，崩溃转储（`.dmp`）可能含有个人信息，请仅私下分享。
 
 ## 从源码构建
 
@@ -260,6 +260,8 @@ cmake --build --preset vs2022-release
 ---
 
 ## English
+
+[Changes and fixes (unreleased)](docs/releases/unreleased.md#english)
 
 WebBug2 is a native Windows port of the original Xbox **Spider-Man 2** (Treyarch, 2004) with a Simplified Chinese translation and new subtitles.
 
@@ -446,7 +448,7 @@ These were mistakes in the earlier port layer (Direct3D 8 → 9), or problems th
 - Controllers other than Xbox ones (PlayStation, Switch and others) go through SDL3 and have only been tested with SDL's virtual controllers, not real hardware. Please report problems.
 - Buttons map by position: the bottom B button on a Switch controller is Xbox A. Switch and other controllers show Xbox button prompts.
 - Only 4:3 and 16:9 are supported, not other aspect ratios such as 16:10 or 21:9.
-- To report a problem, use Files › Make a problem report in the launcher (it zips `sm2.log`, settings, crash dumps and system information with paths removed) and attach the zip to [Issues](../../issues).
+- Use Files › Make a problem report in the launcher. Check the archive before posting to [Issues](../../issues). Crash dumps (`.dmp`) may contain personal information, so please share them privately.
 
 ### Build from source
 
